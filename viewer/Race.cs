@@ -27,8 +27,11 @@ public partial class Race : Node3D
     private CpuParticles3D? _wake;
     private bool _restarted;
 
-    /// <summary>Starts a run. <paramref name="pilot"/>: the race's test pilot drives instead of the keyboard.</summary>
-    public void Begin(string folder, Camera3D cam, bool pilot)
+    /// <summary>
+    /// Starts a run on the course in <paramref name="folder"/>, with the rings in <paramref name="rings"/>.
+    /// <paramref name="pilot"/>: the race's test pilot drives instead of the player.
+    /// </summary>
+    public void Begin(string folder, string rings, Camera3D cam, bool pilot)
     {
         _cam = cam;
         // The walls are the 3D course's (water.bin, from the course builder), not the in-game race's
@@ -67,7 +70,123 @@ public partial class Race : Node3D
         // The first placement jumps to the start, as a restart does
         _restarted = true;
         Place();
+        Record();
+        Rings(folder, rings);
     }
+
+    // The rings: src/CourseBuilder/rings.json, [{x, z, heading}] in course units (made by viewer/rings_from_line.py from a
+    // driven line), each drawn with the Watercraft Kit's gate, the last with its finish gate. A ring counts when the boat
+    // comes within RingReach of its centre, from either side; they count in order, so a missed ring means going back. Only
+    // the next RingsShown rings are drawn, and the next one is tinted green.
+    private const float RingScale = 11f, RingReach = 36f;
+    private const int RingsShown = 5;
+    private static readonly StandardMaterial3D NextTint = new()
+    {
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        AlbedoColor = new Color(0.2f, 1f, 0.35f, 0.75f),
+    };
+    private readonly System.Collections.Generic.List<Node3D> _rings = [];
+    private readonly System.Collections.Generic.List<float> _headings = [];
+    // A turn of more than this between two rings: the rings after it stay hidden until the one before it is passed, so a
+    // player coming back the way they went doesn't see the return leg's rings early
+    private const float TurnAround = 90f;
+    private int _nextRing;
+
+    private void Rings(string folder, string list)
+    {
+        if (!Godot.FileAccess.FileExists(list))
+        {
+            GD.PushError($"no rings: {list} is missing");
+            return;
+        }
+        // The gates come with the course (the course builder copies the kit); a course built before the rings has none
+        string kit = folder.PathJoin("scenery/watercraft");
+        var (ring, finish) = (Model(kit.PathJoin("gate.glb")), Model(kit.PathJoin("gate-finish.glb")));
+        if (ring is null || finish is null)
+        {
+            ring?.Free();
+            finish?.Free();
+            GD.PushError($"no rings: {kit} has no gate.glb and gate-finish.glb (build the course again)");
+            return;
+        }
+        var rings = (Godot.Collections.Array)Json.ParseString(Godot.FileAccess.GetFileAsString(list));
+        for (int i = 0; i < rings.Count; i++)
+        {
+            var r = (Godot.Collections.Dictionary)rings[i];
+            var gate = (Node3D)(i == rings.Count - 1 ? finish : ring).Duplicate();
+            gate.Scale = Vector3.One * RingScale;
+            gate.Position = new Vector3((float)r["x"], 0, (float)r["z"]);
+            gate.RotationDegrees = new Vector3(0, -(float)r["heading"], 0);
+            AddChild(gate);
+            _rings.Add(gate);
+            _headings.Add((float)r["heading"]);
+        }
+        // The two loaded gates were only copied from
+        ring.Free();
+        finish.Free();
+        GD.Print($"{_rings.Count} rings");
+        ShowRings();
+    }
+
+    private static Node3D? Model(string path)
+    {
+        var doc = new GltfDocument();
+        var state = new GltfState();
+        return doc.AppendFromFile(path, state) == Error.Ok ? doc.GenerateScene(state) as Node3D : null;
+    }
+
+    private void PassRings()
+    {
+        if (_race is null || _nextRing >= _rings.Count) return;
+        var at = World(_race.Ship);
+        var ring = _rings[_nextRing];
+        if (new Vector2(at.X - ring.Position.X, at.Z - ring.Position.Z).Length() < RingReach)
+        {
+            _nextRing++;
+            ShowRings(_nextRing);
+            GD.Print(_nextRing == _rings.Count ? $"finish, frame {_frame - _start}" : $"ring {_nextRing} of {_rings.Count}");
+        }
+    }
+
+    private void ShowRings(int next = 0)
+    {
+        _nextRing = next;
+        int last = Math.Min(next + RingsShown, _rings.Count) - 1;
+        for (int k = next; k < last; k++)
+        {
+            if (Mathf.Abs(Mathf.AngleDifference(Mathf.DegToRad(_headings[k]), Mathf.DegToRad(_headings[k + 1]))) > Mathf.DegToRad(TurnAround))
+            {
+                last = k;
+                break;
+            }
+        }
+        for (int i = 0; i < _rings.Count; i++)
+        {
+            _rings[i].Visible = i >= next && i <= last;
+            foreach (var mesh in _rings[i].FindChildren("*", "MeshInstance3D", true, false))
+                ((MeshInstance3D)mesh).MaterialOverlay = i == next ? NextTint : null;
+        }
+    }
+
+    // COURSE_RECORD=<file.csv> (development): writes the boat's path, every 10 race frames, so a driven line can become the
+    // course's rings. Each restart starts a new file, numbered after the first (path-2.csv, path-3.csv...).
+    private System.IO.StreamWriter? _record;
+    private int _run;
+    private bool _enterHeld, _cameraHeld;
+
+    private void Record()
+    {
+        string path = OS.GetEnvironment("COURSE_RECORD");
+        if (path == "") return;
+        _record?.Dispose();
+        _run++;
+        if (_run > 1) path = System.IO.Path.ChangeExtension(path, null) + $"-{_run}" + System.IO.Path.GetExtension(path);
+        _record = new System.IO.StreamWriter(path) { AutoFlush = true };
+        _record.WriteLine("frame,x,z,heading");
+        GD.Print($"recording to {path}");
+    }
+
+    public override void _ExitTree() => _record?.Dispose();
 
     // The racer's picture at 70% of Emerald's scale (units are the GBA's pixels): upright on the water, turned to face the
     // camera, its lower edge 2 pixels under the surface. Emerald's flat surf splash, the white pixels on the outside of the
@@ -155,15 +274,30 @@ public partial class Race : Node3D
         }
         else
         {
-            if (Input.IsKeyPressed(Key.Left)) keys |= BoatRace.KeyLeft;
-            if (Input.IsKeyPressed(Key.Right)) keys |= BoatRace.KeyRight;
-            if (Input.IsKeyPressed(Key.Z) || Input.IsKeyPressed(Key.Up)) keys |= BoatRace.KeyA;
-            if (Input.IsKeyPressed(Key.Enter))
+            // Keyboard, or a controller: the left stick or the D-pad steers, A or the right trigger is the engine, B (X on
+            // the keyboard) brakes, Start starts again and Y changes the camera
+            float stick = Input.GetJoyAxis(0, JoyAxis.LeftX);
+            if (Input.IsKeyPressed(Key.Left) || Input.IsJoyButtonPressed(0, JoyButton.DpadLeft) || stick < -0.4f)
+                keys |= BoatRace.KeyLeft;
+            if (Input.IsKeyPressed(Key.Right) || Input.IsJoyButtonPressed(0, JoyButton.DpadRight) || stick > 0.4f)
+                keys |= BoatRace.KeyRight;
+            if (Input.IsKeyPressed(Key.Z) || Input.IsKeyPressed(Key.Up) || Input.IsJoyButtonPressed(0, JoyButton.A)
+                || Input.GetJoyAxis(0, JoyAxis.TriggerRight) > 0.3f)
+                keys |= BoatRace.KeyA;
+            if (Input.IsKeyPressed(Key.X) || Input.IsJoyButtonPressed(0, JoyButton.B))
+                keys |= BoatRace.KeyB;
+            bool camera = Input.IsJoyButtonPressed(0, JoyButton.Y);
+            if (camera && !_cameraHeld) CameraMode = CameraMode % 4 + 1;
+            _cameraHeld = camera;
+            if (Input.IsKeyPressed(Key.Enter) || Input.IsJoyButtonPressed(0, JoyButton.Start))
             {
+                ShowRings();
                 _race.Reset(StartX * 8 + 4, StartY * 8 + 4, StartDegrees);
                 _start = _frame;
                 _restarted = true;
+                if (!_enterHeld) Record();
             }
+            _enterHeld = Input.IsKeyPressed(Key.Enter) || Input.IsJoyButtonPressed(0, JoyButton.Start);
             if (Input.IsKeyPressed(Key.Key1)) CameraMode = 1;
             if (Input.IsKeyPressed(Key.Key2)) CameraMode = 2;
             if (Input.IsKeyPressed(Key.Key3)) CameraMode = 3;
@@ -185,6 +319,12 @@ public partial class Race : Node3D
         if (_pilot != null && _frame % 300 == 0)
             GD.Print($"frame {_frame}: block ({_race.Position.X >> 3}, {_race.Position.Y >> 3}), heading {_race.CameraDegrees}");
         Place();
+        PassRings();
+        if (_record != null && (_frame - _start) % 10 == 0)
+        {
+            var at = World(_race.Ship);
+            _record.WriteLine(FormattableString.Invariant($"{_frame - _start},{at.X:F1},{at.Z:F1},{_race.CameraDegrees}"));
+        }
         // One racer in this test, so always first of one; the clock counts from the start (or the last restart)
         _hud.Show((_frame - _start) / 60.0, 1, 1, World(_race.Ship));
     }

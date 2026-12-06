@@ -40,7 +40,16 @@ dotnet run --project src/CourseBuilder -- <pokeemerald-expansion> <cache folder>
 COURSE_RACE=drive godot --path viewer -- <output folder> src/CourseBuilder/course-maps.json <pictures folder> none
 ```
 
-Arrow keys steer, Z or Up is the engine, and Enter starts again.
+Arrow keys steer, Z or Up is the engine, X brakes, Enter starts again and 1 to 4 change the camera. On a controller the
+left stick or the D-pad steers, A or the right trigger is the engine, B brakes, Start starts again and Y changes the
+camera. Braking while steering is a drift: it turns harder the longer it's held.
+
+The rings are `src/CourseBuilder/rings.json`, drawn with the Watercraft Kit's gates, which the course builder copies
+into the output folder (build the course again if it was built before the rings). The next five are drawn, the next one
+green; a ring counts from either side, in order, so a missed one means going back. To place them along a new line, drive
+it with `COURSE_RECORD=<file.csv>` set (each restart starts a new file), then `python viewer/rings_from_line.py
+<file.csv> <output folder> src/CourseBuilder/course-maps.json src/CourseBuilder/rings.json [map.png]` (the map needs
+Pillow). `src/CourseBuilder/line.csv` is the line the rings are placed from now.
 
 The racer is drawn from `racer.png` in the output folder: the player's character on their water ride, as the in-game
 race builds it from their game. Run the in-game race once with `WATER_RACE_TEST` set, then
@@ -50,5 +59,5 @@ race builds it from their game. Run the in-game race once with `WATER_RACE_TEST`
 
 The race is **Infinite Turbo Boat** by Stephan van den Heuvel and Casey Banner (Global Game Jam 2015). The 3D course comes from the
 Emerald voxel mod by Petya Bouianov. Trees, flowers and grass are from Quaternius's Stylized Nature MegaKit; rocks, bushes,
-mushrooms and logs are from Avramania's Nature & Terrain pack; the boats and ships are from Kenney's Watercraft Kit.
+mushrooms and logs are from Avramania's Nature & Terrain pack; the boats, ships and rings are from Kenney's Watercraft Kit.
 Licences are in `LICENSE.md`.

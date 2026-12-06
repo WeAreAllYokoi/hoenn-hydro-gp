@@ -1,7 +1,7 @@
 // The race itself, ported from Infinite Turbo Boat's example.c, math.h and lut.c (Stephan van den Heuvel and Casey Banner, Global
 // Game Jam 2015, CC BY-NC-SA 3.0). The numbers and their fixed-point math are the original's. What changed: the original's L and R,
 // which moved the camera for testing, are left out, and so are the engine sounds, because the game's own music owns the sound
-// channels they used.
+// channels they used. Added: the turn eases with speed (a stopped boat comes round faster), and B brakes, or drifts in a turn.
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
@@ -106,8 +106,17 @@ internal sealed class BoatRace
     private const int Mode7D = 160;
     private const int Frames = 7200;
 
+    // Full speed, 1.5 pixels a frame in 8.8 fixed point (the speed the drag cap holds the boat to)
+    private const int FullSpeed = 384;
+    private int _turnFine;
+
+    // Speed kept each frame while braking alone, out of 256; the most a full-strength drift takes off each frame; and the
+    // frames a drift takes to reach full strength
+    private const int BrakeDrag = 251, DriftDrag = 3, DriftBuild = 120;
+    private int _driftFrames, _drift;
+
     // Keys, as REG_KEYINPUT has them
-    public const ushort KeyA = 1, KeyStart = 8, KeyRight = 16, KeyLeft = 32;
+    public const ushort KeyA = 1, KeyB = 2, KeyStart = 8, KeyRight = 16, KeyLeft = 32;
 
     public Vec Camera, PreRotateCamera, Ship, Velocity;
     public int CameraDegrees, SkyboxScroll, AngleOffset, FramesLeft, Laps;
@@ -129,33 +138,48 @@ internal sealed class BoatRace
         (CameraSin, CameraCos) = (0, 0);
         (FramesLeft, Laps, IsOver, Flash) = (Frames, 0, false, false);
         EngineOn = false;
+        (_turnFine, _driftFrames, _drift) = (0, 0, 0);
     }
 
     /// <summary>One frame of the main loop, with the keys held.</summary>
     public void Step(ushort keys)
     {
-        if (CameraDegrees < 0)
+        CameraDegrees = (CameraDegrees % 360 + 360) % 360;
+
+        // The original turns a degree a frame at any speed. Here the turn eases with speed along a cosine, so a slow boat
+        // comes round faster with no sudden change: 3 degrees a frame at a standstill down to 1 at full speed. Degrees are
+        // counted in 256ths so the fraction carries from frame to frame.
+        int speed = Math.Min((int)Math.Sqrt(Velocity.SquaredLength << 8), FullSpeed);
+        int fine = 512 + Fixed.Cos(speed * 180 / FullSpeed);
+        // Braking while steering is a drift. Its strength builds along a cosine over DriftBuild frames, so a drift starts
+        // gentle and keeps the boat's speed, and a long one comes round up to twice as fast (and slows a little more)
+        _driftFrames = (keys & KeyB) != 0 && (keys & (KeyLeft | KeyRight)) != 0 ? Math.Min(_driftFrames + 1, DriftBuild) : 0;
+        _drift = (256 - Fixed.Cos(_driftFrames * 180 / DriftBuild)) / 2;
+        fine = fine * (256 + _drift) / 256;
+
+        int wanted = ((keys & KeyRight) != 0 ? fine : 0) - ((keys & KeyLeft) != 0 ? fine : 0);
+        _turnFine += wanted;
+        int turn = _turnFine / 256;
+        _turnFine -= turn * 256;
+        if (wanted == 0)
         {
-            CameraDegrees = 359;
-        }
-        else if (CameraDegrees > 359)
-        {
-            CameraDegrees = 0;
+            _turnFine = 0;
         }
 
         if ((keys & KeyLeft) != 0)
         {
             AngleOffset -= 2;
-            CameraDegrees -= 1;
-            SkyboxScroll -= 1;
         }
 
         if ((keys & KeyRight) != 0)
         {
             AngleOffset += 2;
-            CameraDegrees += 1;
-            SkyboxScroll += 1;
         }
+
+        CameraDegrees += turn;
+        SkyboxScroll += turn;
+
+        CameraDegrees = (CameraDegrees % 360 + 360) % 360;
 
         AngleOffset += AngleOffset > 0 ? -1 : AngleOffset < 0 ? 1 : 0;
         AngleOffset = Math.Min(AngleOffset, 15);
@@ -191,10 +215,19 @@ internal sealed class BoatRace
     private void UpdateShip(ushort keys)
     {
         var heading = new Vec(0, 0, -ShipSpeed).RotateY(-CameraDegrees);
-        EngineOn = (keys & KeyA) != 0;
+        // The brake (not in the original) is for drifting. In a turn it keeps the engine going and costs almost no speed:
+        // the boat comes round twice as fast (Step) while its momentum carries it on the old way, so it slides. Held on a
+        // straight it cuts the engine and stops the boat in about a second.
+        bool braking = (keys & KeyB) != 0, drifting = braking && (keys & (KeyLeft | KeyRight)) != 0;
+        EngineOn = (keys & KeyA) != 0 && (!braking || drifting);
         if (EngineOn)
         {
             Velocity += heading;
+        }
+
+        if (braking)
+        {
+            Velocity = Velocity.Times(drifting ? 256 - _drift * DriftDrag / 256 : BrakeDrag);
         }
 
         Velocity = Velocity.Times(254);

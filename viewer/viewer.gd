@@ -33,7 +33,7 @@ func _ready() -> void:
 	print("loaded %d maps in %d ms" % [ids.size(), Time.get_ticks_msec() - t0])
 	_world()
 	cam = Camera3D.new(); cam.fov = 50; cam.near = 4.0; cam.far = 30000.0; add_child(cam)
-	# COURSE_RACE=drive (arrow keys, Z or Up for the engine, Enter to restart) or pilot (the race's test pilot drives):
+	# COURSE_RACE=drive (the keyboard or a controller; the README lists the keys) or pilot (the race's test pilot drives):
 	# the race test instead of the set cameras.
 	var mode := OS.get_environment("COURSE_RACE")
 	if mode != "":
@@ -43,7 +43,7 @@ func _ready() -> void:
 		var start_camera := OS.get_environment("COURSE_CAMERA")
 		if start_camera != "":
 			race.CameraMode = int(start_camera)
-		race.Begin(folder, cam, mode == "pilot")
+		race.Begin(folder, args[1].get_base_dir().path_join("rings.json"), cam, mode == "pilot")
 		return
 	_shoot(JSON.parse_string(FileAccess.get_file_as_string(args[3])))
 

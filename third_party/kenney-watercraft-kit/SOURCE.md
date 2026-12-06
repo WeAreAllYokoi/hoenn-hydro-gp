@@ -7,5 +7,6 @@ downloaded from Kenney's own upload to OpenGameArt, <https://opengameart.org/con
 Licence: CC0 1.0 Universal (`License.txt`). Credit isn't required; it's given here with thanks.
 
 `glTF/` holds only the models the course uses, unchanged from the pack's `Models/GLB format/` folder: the two ocean
-liners, the two rowboats and the hovercraft (`boat-fan`), stood on the sea by `src/CourseBuilder/love/watercraft.lua`.
+liners, the two rowboats and the hovercraft (`boat-fan`), stood on the sea by `src/CourseBuilder/love/watercraft.lua`,
+and the gate and finish gate (`gate`, `gate-finish`), the race's rings (`src/CourseBuilder/rings.json`).
 `glTF/Textures/colormap.png` is the palette every model reads its colours from.
