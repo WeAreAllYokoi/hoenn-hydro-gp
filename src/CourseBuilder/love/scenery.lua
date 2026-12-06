@@ -1,11 +1,13 @@
--- The course's scenery: third-party models (CC0, third_party/quaternius-stylized-nature-megakit and
--- third_party/avramania-nature-terrain) stood on a map's land. Every tree the voxel mod places becomes a MegaKit tree, and
--- grass, sand and high rock get flowers, grass, bushes, rocks and the like. The places come from a random generator
--- seeded by the map's id, so every player's course is the same.
+-- The course's scenery: third-party models (CC0, third_party/quaternius-stylized-nature-megakit,
+-- third_party/avramania-nature-terrain and third_party/kenney-watercraft-kit) stood on a map's land and sea. Every tree
+-- becomes a MegaKit tree; grass, sand and high rock get flowers, grass, bushes, rocks and the like; boats and ships stand
+-- where watercraft.lua puts them. The places come from a random generator seeded by the map's id, so every player's
+-- course is the same.
 -- scenery(m, cache, behaviors, ts, trees) returns {model -> {{x, y, z, height, degrees}, ...}} in the map's units (16 a
 -- block), model paths relative to the course's output folder (CourseBuilder copies the models to scenery/).
 
 local MK, AV = 'scenery/megakit/', 'scenery/avramania/mdvl_nature_'
+local WATERCRAFT = love.filesystem.load('watercraft.lua')()
 local function list(prefix, names, ext)
   local out = {}
   for i, n in ipairs(names) do out[i] = prefix .. n .. ext end
@@ -13,7 +15,8 @@ local function list(prefix, names, ext)
 end
 -- Each kind: its models and how tall it stands (lowest, highest) in art pixels
 local KINDS = {
-  bigTree = {list(MK, {'CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'CommonTree_5'}, '.gltf'), 64, 84},
+  bigTree = {list(MK, {'CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'CommonTree_5'}, '.gltf'), 44, 92},
+  footRock = {list(AV, {'rock_mossy_01', 'rocks_01'}, '.glb'), 5, 7},
   tree = {list(MK, {'CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'Pine_1', 'Pine_2'}, '.gltf'), 60, 80},
   flower = {list(MK, {'Flower_3_Group', 'Flower_4_Group', 'Flower_3_Single'}, '.gltf'), 9, 13},
   grass = {list(MK, {'Grass_Common_Short', 'Grass_Wispy_Short', 'Clover_1', 'Fern_1'}, '.gltf'), 6, 9},
@@ -91,8 +94,39 @@ return function(m, cache, ts, trees, id)
     end end
     return false
   end
-  -- The mod's trees, where it put them
-  for _, p in ipairs(trees) do put('bigTree', p[1], p[2], p[3]) end
+  -- The mod's trees, and a tree on any tree tile fixes.lua left a tree tile, where none stands near, thinned so no two
+  -- stand closer than a block and a half and moved a little so they don't line up. A tree in water or on ground of class
+  -- '.' (which includes Mossdeep's shallow water) gets a low rock, mossy or plain, at its foot.
+  local candidates = {}
+  for _, p in ipairs(trees) do candidates[#candidates + 1] = {p[1], p[2], p[3]} end
+  for y = 0, m.height - 1 do for x = 0, m.width - 1 do
+    local c = cache.cells[x .. ':' .. y]
+    if c and c.shape and c.shape.kind == 'tree' then
+      local px, pz, near0 = x * 16 + 8, y * 16 + 8, false
+      for _, q in ipairs(candidates) do
+        if (q[1] - px) ^ 2 + (q[3] - pz) ^ 2 < 18 ^ 2 then near0 = true; break end
+      end
+      if not near0 then candidates[#candidates + 1] = {px, math.max(c.base or 0, c.floorHigh or 0), pz} end
+    end
+  end end
+  local kept = {}
+  for _, p in ipairs(candidates) do
+    local ok = true
+    for _, q in ipairs(kept) do
+      if (q[1] - p[1]) ^ 2 + (q[3] - p[3]) ^ 2 < 24 ^ 2 then ok = false; break end
+    end
+    if ok then kept[#kept + 1] = p end
+  end
+  for _, p in ipairs(kept) do
+    put('bigTree', p[1] + (rnd:random() * 2 - 1) * 3, p[2], p[3] + (rnd:random() * 2 - 1) * 3)
+    local cell = cells[math.floor(p[1] / 16) .. ':' .. math.floor(p[3] / 16)]
+    if cell and (cell[1] == '~' or cell[1] == '.') then put('footRock', p[1], p[2] - 2, p[3]) end
+  end
+  -- Bushes on a third of the plant tiles fixes.lua made plain shallow water
+  for y = 0, m.height - 1 do for x = 0, m.width - 1 do
+    local c = cache.cells[x .. ':' .. y]
+    if c and c.plants and rnd:random() < .33 then at(x, y, 'bush', 5) end
+  end end
   for y = 0, m.height - 1 do for x = 0, m.width - 1 do
     local class, h = cells[x .. ':' .. y][1], cells[x .. ':' .. y][2]
     local roll = rnd:random()
@@ -113,5 +147,10 @@ return function(m, cache, ts, trees, id)
       elseif roll < .08 then at(x, y, 'bush', 4) end
     end
   end end
+  for _, w in ipairs(WATERCRAFT[id] or {}) do
+    out[w[1]] = out[w[1]] or {}
+    local places = out[w[1]]
+    places[#places + 1] = {w[2], 0, w[3], w[4], w[5]}
+  end
   return out
 end

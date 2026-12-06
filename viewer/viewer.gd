@@ -179,8 +179,10 @@ func _draw(item: Dictionary) -> GeometryInstance3D:
 
 func _world() -> void:
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color8(150, 200, 245)
+	# The sky (sky.gdshader); the distance haze touches it only lightly, so far islands fade but the clouds stay
+	var sky_material := ShaderMaterial.new(); sky_material.shader = load("res://sky.gdshader")
+	var sky := Sky.new(); sky.sky_material = sky_material
+	env.background_mode = Environment.BG_SKY; env.sky = sky; env.fog_sky_affect = 0.15
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(1, 1, 1); env.ambient_light_energy = 0.7
 	# COURSE_FOG=0 turns the distance haze off (development: the overhead render the minimap mockup is made from)

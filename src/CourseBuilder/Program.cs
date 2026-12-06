@@ -33,14 +33,25 @@ if (love.ExitCode != 0)
     return love.ExitCode;
 
 // The scenery's models (love/scenery.lua), from the third-party packs beside the voxel mod, go with the course so the
-// viewer finds them by the paths in each map's list
+// viewer finds them by the paths in each map's list. A pack's Textures folder goes too: the watercraft models read their
+// colours from Textures/colormap.png beside them.
 string thirdParty = Path.GetDirectoryName(Path.GetFullPath(args[2]).TrimEnd(Path.DirectorySeparatorChar, '/'))
     ?? throw new ArgumentException($"{args[2]} has no parent folder holding the scenery packs.");
-foreach (var (pack, name) in (ReadOnlySpan<(string, string)>)[("quaternius-stylized-nature-megakit", "megakit"), ("avramania-nature-terrain", "avramania")])
+foreach (var (pack, name) in (ReadOnlySpan<(string, string)>)[("quaternius-stylized-nature-megakit", "megakit"),
+    ("avramania-nature-terrain", "avramania"), ("kenney-watercraft-kit", "watercraft")])
 {
+    string from = Path.Combine(thirdParty, pack, "glTF");
     string to = Path.Combine(output, "scenery", name);
-    Directory.CreateDirectory(to);
-    foreach (var file in Directory.GetFiles(Path.Combine(thirdParty, pack, "glTF")))
-        File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: true);
+    CopyFiles(from, to);
+    if (Directory.Exists(Path.Combine(from, "Textures")))
+        CopyFiles(Path.Combine(from, "Textures"), Path.Combine(to, "Textures"));
 }
 return 0;
+
+// Copies a folder's files, not its subfolders, into another folder, making it first
+static void CopyFiles(string from, string to)
+{
+    Directory.CreateDirectory(to);
+    foreach (var file in Directory.GetFiles(from))
+        File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: true);
+}

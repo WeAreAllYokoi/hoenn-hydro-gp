@@ -278,7 +278,8 @@ function B.drawList(cache)
       end
       add(p.under, ts.image, 'under')
       if ts.overImage then add(p.over or p.under, ts.overImage, 'over') end
-      if p.canopy then add(p.canopy, ts.overImage or ts.image, 'canopy') end
+      -- The mod's canopy layer (flat crown boxes and skirts round its trees) isn't added: the course's scenery stands a
+      -- 3D tree at each tree's place (scenery.lua)
       if p.plants then add(p.plants, Outdoor.image(ts, 0) or ts.image, 'plants') end
       if p.roof then
         local material = Roof.image(ts, p.secondary, Shapes.of, p.roofMids)

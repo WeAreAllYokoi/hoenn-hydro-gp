@@ -46,4 +46,5 @@ Arrow keys steer, Z or Up is the engine, and Enter starts again.
 
 The race is **Infinite Turbo Boat** by Stephan van den Heuvel and Casey Banner (Global Game Jam 2015). The 3D course comes from the
 Emerald voxel mod by Petya Bouianov. Trees, flowers and grass are from Quaternius's Stylized Nature MegaKit; rocks, bushes,
-mushrooms and logs are from Avramania's Nature & Terrain pack. Licences are in `LICENSE.md`.
+mushrooms and logs are from Avramania's Nature & Terrain pack; the boats and ships are from Kenney's Watercraft Kit.
+Licences are in `LICENSE.md`.

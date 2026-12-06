@@ -260,6 +260,84 @@ local function shoreBanks(cells)
   end
   if count > 0 then print(string.format('  %d shore tiles joined their banks', count)) end
 end
+-- The map's cells in row order, so a pass over them gives the same result on every run (pairs() order isn't fixed)
+local function inOrder(cells)
+  local list = {}
+  for _, c in pairs(cells) do list[#list + 1] = c end
+  table.sort(list, function(a, b) return a.cy < b.cy or (a.cy == b.cy and a.cx < b.cx) end)
+  return list
+end
+-- Mossdeep's plants in shallow water, which the mod builds as pixel-art voxels, become the plain shallow tile. The
+-- course's scenery stands 3D bushes on some of them (c.plants, see scenery.lua).
+-- A tile made ground loses what the mod stands on it (the plant or tree it builds upright from the tile's art), as
+-- bigTree does
+local function clearStanding(c)
+  c.object, c.objectTop, c.objectOwner, c.floorHigh = nil, nil, nil, nil
+end
+local PLANTS = {mossdeep = {tiles = {[0x2F0] = true, [0x2F1] = true, [0x2F8] = true, [0x2F9] = true}, plain = 0x19E}}
+local function plainShallow(cells)
+  local donors, count = {}, 0
+  for _, c in ipairs(cells) do
+    local p = PLANTS[c.secondary]
+    if p and c.mid == p.plain and c.shape and not donors[c.secondary] then donors[c.secondary] = c end
+  end
+  for _, c in ipairs(cells) do
+    local p, d = PLANTS[c.secondary], donors[c.secondary]
+    if p and d and p.tiles[c.mid] then
+      c.mid, c.shape, c.plants = d.mid, d.shape, true
+      clearStanding(c)
+      count = count + 1
+    end
+  end
+  if count > 0 then print(string.format('  %d plant tiles made plain shallow water', count)) end
+end
+local GROUND = {flat = true, water = true, grass = true}
+-- The tile a tree tile becomes: the commonest among its ground neighbours, counting a tree tile already done as the
+-- tile it became
+local function groundFor(c, cells, done)
+  local votes, best, bestN = {}, nil, 0
+  for dy = -1, 1 do for dx = -1, 1 do
+    local n = cells[(c.cx + dx) .. ':' .. (c.cy + dy)]
+    local src = n and n ~= c and (done[n] or (n.shape and n.shape.kind ~= 'tree' and n))
+    if src and src.shape and GROUND[src.shape.kind] then
+      votes[src.mid] = (votes[src.mid] or 0) + 1
+      if votes[src.mid] > bestN then best, bestN = src, votes[src.mid] end
+    end
+  end end
+  return best
+end
+-- A tree tile beside flat ground, grass or water becomes that ground. The course stands a 3D tree at each
+-- tree's root (HOST.looseTrees), so the mod's pixel-art trees and the voxel blocks it builds from their tiles aren't
+-- wanted. Ground spreads in from a grove's edge for up to 8 tiles; a tree tile it doesn't reach stays a tree tile.
+local function treeGround(cells)
+  local ordered = inOrder(cells)
+  plainShallow(ordered)
+  local trees = {}
+  for _, c in ipairs(ordered) do
+    if c.shape and c.shape.kind == 'tree' then trees[#trees + 1] = c end
+  end
+  local done = {}
+  for _ = 1, 8 do
+    for _, c in ipairs(trees) do
+      if not done[c] then done[c] = groundFor(c, cells, done) end
+    end
+  end
+  local count = 0
+  for _, c in ipairs(trees) do
+    local sh = c.shape
+    if sh.root and HOST.looseTrees then
+      HOST.looseTrees[#HOST.looseTrees + 1] = {c.cx * 16 + (sh.anchorX or 16), 0, c.cy * 16 + (sh.anchorZ or 12)}
+    end
+    if done[c] then
+      c.mid, c.shape = done[c].mid, done[c].shape
+      -- a tile that becomes water takes that water's height
+      if c.shape.kind == 'water' then c.base = done[c].base end
+      clearStanding(c)
+      count = count + 1
+    end
+  end
+  if count > 0 then print(string.format('  %d tree tiles made ground', count)) end
+end
 return function(name, M)
   if name == 'Gen3Reef' then
     M.maps = setmetatable({}, {__index = function() return true end})
@@ -279,6 +357,7 @@ return function(name, M)
       if lower then seaLevel(cells) end
       if tree then bigTree(cells) end
       shoreBanks(cells)
+      treeGround(cells)
       return result
     end
   elseif name == 'NativeTreeArt' then
