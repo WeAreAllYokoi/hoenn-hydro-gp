@@ -59,6 +59,31 @@ The racer is drawn from `racer.png` in the output folder: the player's character
 race builds it from their game. Run the in-game race once with `WATER_RACE_TEST` set, then
 `python viewer/racer_from_log.py <host log> <output folder>` writes it from the log. Without it the racer is a block.
 
+## Battle royale test drive
+
+The battle royale is the mod's second mode, on the same course: riders inside a circle that moves and shrinks over about
+five minutes, losing health outside it, until one is left. It needs pictures the game will read from the player's ROM:
+for the test drive they're made once from a pokeemerald-expansion checkout (Python with Pillow):
+
+```text
+python viewer/royale_pictures.py <pokeemerald-expansion> <pictures folder>
+ROYALE_PICTURES=<pictures folder> COURSE_RACE=royale godot --path viewer -- <output folder> src/CourseBuilder/course-maps.json <pictures folder> none
+```
+
+Steering, the engine, the brake and the boosts work as in the race. On a controller, by position: the top face button
+rams, L dives under for a moment (bumps, rams and Electrode pass over, and a Poké Ball that reaches the rider misses), R
+throws a Poké Ball at a rider in clear view ahead, which homes in, and the left face button throws Electrode, which
+flies a short way and then floats as a trap. On the keyboard: C rams, A dives, S throws a Poké Ball and D throws
+Electrode. Dives, Poké Balls, Electrode and boosts are picked up on the sea. Enter or Start starts a new round, and V or
+Select changes the camera.
+
+The other riders are stand-ins (`RoyalePilot`). `COURSE_RACE=royale-pilot` lets one drive the player's rider too.
+`ROYALE_RIDERS` sets the riders in a round (16), `ROYALE_SEED` the round's random seed, `ROYALE_PACE` runs the circle
+that many times faster, `ROYALE_STOCK` starts every rider holding dives, Poké Balls, Electrode and two boosts, and
+`ROYALE_SHOTS=<folder>` saves a picture of each state the player's rider reaches, then closes the window when the round
+ends. The round's rules are in `src/HoennHydroGp/Royale.cs`; its health, damage, timings, pickups and circle stages are in
+`src/HoennHydroGp/RoyaleParts.cs` (`RoyaleSettings`).
+
 ## Credits
 
 The race is **Infinite Turbo Boat** by Stephan van den Heuvel and Casey Banner (Global Game Jam 2015). The 3D course comes from the

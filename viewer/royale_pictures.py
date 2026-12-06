@@ -1,0 +1,82 @@
+"""The battle royale test drive's pictures (development): Electrode, the thrown Poké Ball and the HUD's letters.
+
+In the game they come from the player's own ROM; for the test drive they're made once from a pokeemerald-expansion
+checkout. Nothing here is kept in the repository.
+
+    python viewer/royale_pictures.py <pokeemerald-expansion> <pictures folder>
+
+Writes electrode.png (the first frame of Expansion's follower sprite), electrode-icon.png (its party menu icon, cut to its
+16 x 16 picture), ball.png (the thrown ball's three frames) and
+royale-font.png with royale-font.json (Emerald's normal font: each letter's cell and width, white with a dark shadow).
+"""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+LETTERS = "0123456789:/ dhnrstHPBLeav"
+
+
+def palette(path: Path) -> list[tuple[int, int, int]]:
+    lines = path.read_text().splitlines()[3:]
+    return [tuple(int(v) for v in line.split()) for line in lines if line.strip()]
+
+
+def with_palette(png: Path, pal: Path | None) -> Image.Image:
+    img = Image.open(png)
+    if pal is not None:
+        colours = palette(pal)
+        img.putpalette([c for rgb in colours for c in rgb] + [0] * (768 - 3 * len(colours)))
+    indices = img.copy()
+    out = img.convert("RGBA")
+    px, idx = out.load(), indices.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            if idx[x, y] == 0:
+                px[x, y] = (0, 0, 0, 0)
+    return out
+
+
+def font(decomp: Path, out: Path) -> None:
+    src = (decomp / "src/fonts.c").read_text()
+    body = src[src.index("gFontNormalLatinGlyphWidths[] = {") :]
+    widths = [int(v) for v in re.findall(r"\d+", body[body.index("{") : body.index("}")])]
+    codes: dict[str, int] = {}
+    for line in (decomp / "charmap.txt").read_text(encoding="utf-8").splitlines():
+        m = re.match(r"'(.)'\s*=\s*([0-9A-F]{2})\s*$", line.strip())
+        if m and m.group(1) not in codes:
+            codes[m.group(1)] = int(m.group(2), 16)
+    codes[" "] = 0
+    sheet = Image.open(decomp / "graphics/fonts/latin_normal.png")
+    img = Image.new("RGBA", sheet.size)
+    src_px, px = sheet.load(), img.load()
+    for y in range(sheet.height):
+        for x in range(sheet.width):
+            v = src_px[x, y]
+            if v == 1:
+                px[x, y] = (255, 255, 255, 255)
+            elif v == 2:
+                px[x, y] = (56, 56, 56, 255)
+    img.save(out / "royale-font.png")
+    glyphs = {c: [codes[c], widths[codes[c]]] for c in LETTERS}
+    (out / "royale-font.json").write_text(json.dumps(glyphs))
+
+
+def main() -> None:
+    decomp, out = Path(sys.argv[1]), Path(sys.argv[2])
+    out.mkdir(parents=True, exist_ok=True)
+    mon = decomp / "graphics/pokemon/electrode"
+    with_palette(mon / "overworld.png", mon / "overworld_normal.pal").crop((0, 0, 32, 32)).save(out / "electrode.png")
+    # The party menu icon: Electrode's uses the icons' first palette (iconPalIndex 0 in its species info)
+    icon = with_palette(mon / "icon.png", decomp / "graphics/pokemon/icon_palettes/pal0.pal")
+    icon.crop((8, 12, 24, 28)).save(out / "electrode-icon.png")
+    with_palette(decomp / "graphics/balls/poke.png", None).save(out / "ball.png")
+    font(decomp, out)
+    print(f"pictures in {out}")
+
+
+if __name__ == "__main__":
+    main()

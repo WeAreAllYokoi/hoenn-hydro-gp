@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="..\src\HoennHydroGp\BoatRace.cs" Link="Race\BoatRace.cs" />
     <Compile Include="..\src\HoennHydroGp\TestPilot.cs" Link="Race\TestPilot.cs" />
+    <Compile Include="..\src\HoennHydroGp\Royale*.cs" LinkBase="Race" />
   </ItemGroup>
 
 </Project>

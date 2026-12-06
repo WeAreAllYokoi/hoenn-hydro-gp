@@ -36,6 +36,9 @@ func _ready() -> void:
 	# COURSE_RACE=drive (the keyboard or a controller; the README lists the keys) or pilot (the race's test pilot drives):
 	# the race test instead of the set cameras.
 	var mode := OS.get_environment("COURSE_RACE")
+	# royale or royale-pilot: the battle royale's test (RoyaleView.cs lists its settings)
+	if mode.begins_with("royale"):
+		race = load("res://RoyaleView.cs").new(); add_child(race); race.Begin(folder, cam, mode == "royale-pilot"); return
 	if mode != "":
 		race = load("res://Race.cs").new()
 		add_child(race)
