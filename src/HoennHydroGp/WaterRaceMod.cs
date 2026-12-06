@@ -235,6 +235,12 @@ public sealed class WaterRaceMod : IMod
         }
 
         racer.Load(ctx);
+        if (Environment.GetEnvironmentVariable("WATER_RACE_TEST") is not null)
+        {
+            // For the 3D race view's test drive: viewer/racer_from_log.py turns this line into racer.png
+            var (rgba, width, height) = racer.Picture();
+            _mod.Log.Info($"Racer picture {width}x{height}: {Convert.ToBase64String(rgba)}");
+        }
 
         // The sky: the boat's own, its top three rows as the original writes them (tile 0 is clear, the sky's start at 1), and the
         // backdrop past the floor's far edge in the sky's lowest color

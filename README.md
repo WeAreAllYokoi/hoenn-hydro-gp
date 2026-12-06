@@ -42,6 +42,10 @@ COURSE_RACE=drive godot --path viewer -- <output folder> src/CourseBuilder/cours
 
 Arrow keys steer, Z or Up is the engine, and Enter starts again.
 
+The racer is drawn from `racer.png` in the output folder: the player's character on their water ride, as the in-game
+race builds it from their game. Run the in-game race once with `WATER_RACE_TEST` set, then
+`python viewer/racer_from_log.py <host log> <output folder>` writes it from the log. Without it the racer is a block.
+
 ## Credits
 
 The race is **Infinite Turbo Boat** by Stephan van den Heuvel and Casey Banner (Global Game Jam 2015). The 3D course comes from the

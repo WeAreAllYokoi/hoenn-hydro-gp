@@ -23,6 +23,9 @@ public partial class Race : Node3D
     private int _gx, _gy, _gw, _gh, _frame;
     private Camera3D? _cam;
     private Node3D? _boat;
+    private Sprite3D? _racer;
+    private CpuParticles3D? _wake;
+    private bool _restarted;
 
     /// <summary>Starts a run. <paramref name="pilot"/>: the race's test pilot drives instead of the keyboard.</summary>
     public void Begin(string folder, Camera3D cam, bool pilot)
@@ -38,10 +41,22 @@ public partial class Race : Node3D
         _race = new BoatRace((x, y) => _bumped = !IsWater(x >> 3, y >> 3));
         _race.Reset(StartX * 8 + 4, StartY * 8 + 4, StartDegrees);
         _pilot = pilot ? new TestPilot() : null;
-        // A stand-in for the boat: an orange block the size of a racer, pointed the way it heads
-        var mesh = new BoxMesh { Size = new Vector3(10, 6, 16) };
-        var mat = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.55f, 0.1f) };
-        _boat = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat };
+        // The racer: racer.png from the course folder (the in-game race's picture, see README), else an orange block the size
+        // of a racer, pointed the way it heads
+        string picture = folder.PathJoin("racer.png");
+        if (Godot.FileAccess.FileExists(picture))
+        {
+            _racer = RacerPicture(Image.LoadFromFile(picture));
+            _boat = _racer;
+            _wake = Wake();
+            AddChild(_wake);
+        }
+        else
+        {
+            var mesh = new BoxMesh { Size = new Vector3(10, 6, 16) };
+            var mat = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.55f, 0.1f) };
+            _boat = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat };
+        }
         AddChild(_boat);
         // The HUD over the picture, on the GBA's 240x160 grid enlarged to the window
         var layer = new CanvasLayer();
@@ -49,7 +64,78 @@ public partial class Race : Node3D
         _hud = new RaceHud();
         layer.AddChild(_hud);
         _hud.Load(folder);
+        // The first placement jumps to the start, as a restart does
+        _restarted = true;
         Place();
+    }
+
+    // The racer's picture at 70% of Emerald's scale (units are the GBA's pixels): upright on the water, turned to face the
+    // camera, its lower edge 2 pixels under the surface. Emerald's flat surf splash, the white pixels on the outside of the
+    // ride's lower edge, is left off: it doesn't bob with the water, and the wake takes its place. The rule (near-white
+    // pixels touching clear ones in the bottom 12 rows) would also trim a ride whose own lower edge is white.
+    private const float RacerScale = 0.7f;
+
+    private static Sprite3D RacerPicture(Image image)
+    {
+        image.Convert(Image.Format.Rgba8);
+        int w = image.GetWidth(), h = image.GetHeight();
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var clear = new System.Collections.Generic.List<(int, int)>();
+            for (int y = Math.Max(0, h - 12); y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    var c = image.GetPixel(x, y);
+                    if (c.A > 0 && c.R > 0.78f && c.G > 0.78f && c.B > 0.78f && Clear(image, x - 1, y) | Clear(image, x + 1, y)
+                        | Clear(image, x, y - 1) | Clear(image, x, y + 1))
+                        clear.Add((x, y));
+                }
+            }
+            foreach (var (x, y) in clear) image.SetPixel(x, y, new Color(0, 0, 0, 0));
+        }
+        return new Sprite3D
+        {
+            Texture = ImageTexture.CreateFromImage(image), PixelSize = RacerScale, Offset = new Vector2(0, h / 2f - 2),
+            Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            AlphaCut = SpriteBase3D.AlphaCutMode.Discard, Shaded = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+    }
+
+    // Off the picture counts as clear
+    private static bool Clear(Image image, int x, int y) =>
+        x < 0 || y < 0 || x >= image.GetWidth() || y >= image.GetHeight() || image.GetPixel(x, y).A == 0;
+
+    // The wake: white foam flecks left on the water round the ride's waterline and behind it, drifting back and out,
+    // growing and fading in under a second
+    private static CpuParticles3D Wake()
+    {
+        var foam = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            VertexColorUseAsAlbedo = true,
+        };
+        var fade = new Gradient();
+        fade.SetColor(0, new Color(1, 1, 1, 0.9f));
+        fade.SetColor(1, new Color(1, 1, 1, 0));
+        var grow = new Curve();
+        grow.AddPoint(new Vector2(0, 0.6f));
+        grow.AddPoint(new Vector2(1, 1.8f));
+        return new CpuParticles3D
+        {
+            Mesh = new PlaneMesh { Size = new Vector2(3, 3), Material = foam }, Amount = 90, Lifetime = 0.9, LocalCoords = false,
+            EmissionShape = CpuParticles3D.EmissionShapeEnum.Box, EmissionBoxExtents = new Vector3(8, 0, 2),
+            Direction = new Vector3(0, 0, -1), Spread = 35, Flatness = 1, Gravity = Vector3.Zero, InitialVelocityMin = 6, InitialVelocityMax = 14,
+            ColorRamp = fade, ScaleAmountCurve = grow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+    }
+
+    // Emerald's surf bobbing (UpdateBobbingEffect in field_effect_helpers.c): the ride and its rider move a pixel every 4
+    // frames, up to 4 pixels and back down, turning every 16 frames
+    private static int Bob(int frame)
+    {
+        int phase = frame % 32;
+        return phase <= 16 ? phase / 4 : 4 - (phase - 16) / 4;
     }
 
     // A block of the course, in the course's own blocks
@@ -72,7 +158,12 @@ public partial class Race : Node3D
             if (Input.IsKeyPressed(Key.Left)) keys |= BoatRace.KeyLeft;
             if (Input.IsKeyPressed(Key.Right)) keys |= BoatRace.KeyRight;
             if (Input.IsKeyPressed(Key.Z) || Input.IsKeyPressed(Key.Up)) keys |= BoatRace.KeyA;
-            if (Input.IsKeyPressed(Key.Enter)) { _race.Reset(StartX * 8 + 4, StartY * 8 + 4, StartDegrees); _start = _frame; }
+            if (Input.IsKeyPressed(Key.Enter))
+            {
+                _race.Reset(StartX * 8 + 4, StartY * 8 + 4, StartDegrees);
+                _start = _frame;
+                _restarted = true;
+            }
             if (Input.IsKeyPressed(Key.Key1)) CameraMode = 1;
             if (Input.IsKeyPressed(Key.Key2)) CameraMode = 2;
             if (Input.IsKeyPressed(Key.Key3)) CameraMode = 3;
@@ -141,9 +232,28 @@ public partial class Race : Node3D
                 _cam.LookAt(_cam.Position + forward - Vector3.Up * Mathf.Tan(Mathf.DegToRad(Pitch)), Vector3.Up);
                 break;
         }
-        _boat.Position = ship + Vector3.Up * 3;
-        _boat.LookAt(ship + Vector3.Up * 3 + forward, Vector3.Up);
-        _boat.RotateObjectLocal(Vector3.Forward, Mathf.DegToRad(_race.AngleOffset));
+        if (_racer is not null)
+        {
+            _racer.Position = ship + Vector3.Up * (0.5f + Bob(_frame) * RacerScale);
+            if (_wake is not null)
+            {
+                _wake.Position = ship - forward * 2 + Vector3.Up * 0.6f;
+                _wake.LookAt(_wake.Position - forward, Vector3.Up);
+            }
+        }
+        else
+        {
+            _boat.Position = ship + Vector3.Up * 3;
+            _boat.LookAt(ship + Vector3.Up * 3 + forward, Vector3.Up);
+            _boat.RotateObjectLocal(Vector3.Forward, Mathf.DegToRad(_race.AngleOffset));
+        }
+        // Movement is smoothed between race frames (physics interpolation); a restart jumps instead
+        if (_restarted)
+        {
+            _restarted = false;
+            _cam.ResetPhysicsInterpolation();
+            _boat.ResetPhysicsInterpolation();
+        }
     }
 
     /// <summary>Where the pilot saves stills (frames 60, 300, 560 and 820); empty for none.</summary>

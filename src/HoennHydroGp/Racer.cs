@@ -57,6 +57,7 @@ public sealed class RacerSprite
         DrawRider(ctx, pixels);
 
         var (tiles, palette) = Reduce(pixels);
+        (_tiles, _palette) = (tiles, palette);
         for (int row = 0; row < Size / 8; row++)
         {
             for (int i = 0; i < Size / 8 * TileBytes; i += 2)
@@ -70,6 +71,65 @@ public sealed class RacerSprite
         {
             ctx.Write16(SpritePalettes + (uint)i * 2, palette[i]);
         }
+    }
+
+    private byte[]? _tiles;
+    private ushort[]? _palette;
+
+    /// <summary>
+    /// The picture <see cref="Load"/> made, as 8-bit RGBA rows trimmed to the pixels in use, for a view that draws the racer
+    /// itself (the 3D race view). Empty before <see cref="Load"/>.
+    /// </summary>
+    public (byte[] Rgba, int Width, int Height) Picture()
+    {
+        if (_tiles is null || _palette is null)
+        {
+            return ([], 0, 0);
+        }
+
+        int Index(int x, int y)
+        {
+            int pair = _tiles[(y / 8 * (Size / 8) + x / 8) * TileBytes + y % 8 * 4 + x % 8 / 2];
+            return x % 2 == 0 ? pair & 15 : pair >> 4;
+        }
+
+        int left = Size, top = Size, right = -1, bottom = -1;
+        for (int y = 0; y < Size; y++)
+        {
+            for (int x = 0; x < Size; x++)
+            {
+                if (Index(x, y) != 0)
+                {
+                    (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x), Math.Max(bottom, y));
+                }
+            }
+        }
+
+        if (right < 0)
+        {
+            return ([], 0, 0);
+        }
+
+        int width = right - left + 1, height = bottom - top + 1;
+        var rgba = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int index = Index(left + x, top + y), at = (y * width + x) * 4;
+                if (index == 0)
+                {
+                    continue;
+                }
+
+                // 5-bit channels to 8-bit
+                int c = _palette[index];
+                (rgba[at], rgba[at + 1], rgba[at + 2], rgba[at + 3]) =
+                    ((byte)((c & 31) * 255 / 31), (byte)((c >> 5 & 31) * 255 / 31), (byte)((c >> 10 & 31) * 255 / 31), 255);
+            }
+        }
+
+        return (rgba, width, height);
     }
 
     // The player's surfing picture from behind: a created character's own, or Brendan's or May's

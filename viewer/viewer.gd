@@ -224,12 +224,7 @@ func _shoot(cams: Array) -> void:
 		# "wait": seconds to let animations run before the shot (development: frames of a moving waterfall)
 		if c.has("wait"):
 			await get_tree().create_timer(float(c["wait"])).timeout
-		var times := []
 		for k in 30:
-			var t := Time.get_ticks_usec()
 			await RenderingServer.frame_post_draw
-			times.append(Time.get_ticks_usec() - t)
-		times.sort()
-		print("%s: median frame %.2f ms" % [c["name"], times[times.size() / 2] / 1000.0])
 		get_viewport().get_texture().get_image().save_png(shots.path_join(c["name"] + ".png"))
 	get_tree().quit()
