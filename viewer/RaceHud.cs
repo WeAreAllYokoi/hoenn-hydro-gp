@@ -80,6 +80,26 @@ public partial class RaceHud : Control
 
     private Vector2 _grid = new(240, 160);
 
+    /// <summary>Boosts held: three arrows over the place, yellow for each one held, dim for the rest.</summary>
+    public int Boosts { get; set; }
+    private static readonly Color Lit = Color.Color8(255, 210, 60), Dim = Color.Color8(168, 178, 222);
+    // The arrow, 5 x 7 pixels, drawn with a 1-pixel dark outline as the HUD's text is
+    private static readonly string[] Arrow = ["##...", ".##..", "..##.", "...##", "..##.", ".##..", "##..."];
+
+    private void Sprite(string[] rows, int x, int y, Color fill)
+    {
+        for (int pass = 0; pass < 2; pass++)
+            for (int r = 0; r < rows.Length; r++)
+                for (int c = 0; c < rows[r].Length; c++)
+                {
+                    if (rows[r][c] != '#') continue;
+                    if (pass == 0)
+                        DrawRect(new Rect2(x + c - 1, y + r - 1, 3, 3), Ink);
+                    else
+                        DrawRect(new Rect2(x + c, y + r, 1, 1), fill);
+                }
+    }
+
     private static Vector2 ToMap(Vector2 p) => new(Mathf.Floor((p.X - MapX) / MapW * 64), Mathf.Floor((p.Y - MapZ) / MapH * 48));
 
     private void Text(int x, int y, string s)
@@ -101,6 +121,8 @@ public partial class RaceHud : Control
     {
         Text(6, 4, _time);
         Text(6, (int)_grid.Y - 20, _place);
+        for (int i = 0; i < 3; i++)
+            Sprite(Arrow, 7 + i * 6, (int)_grid.Y - 33, i < Boosts ? Lit : Dim);
         // The map in a dark grey frame, 1 pixel wide, 2 pixels from the top right corner
         int right = (int)_grid.X;
         DrawRect(new Rect2(right - 68, 2, 66, 50), Ink);

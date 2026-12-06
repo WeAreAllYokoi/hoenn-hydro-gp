@@ -135,21 +135,43 @@ public partial class Race : Node3D
         return doc.AppendFromFile(path, state) == Error.Ok ? doc.GenerateScene(state) as Node3D : null;
     }
 
+    // Rings in a row: every third earns a boost (BoatRace.AddBoost). Crossing the next ring's line beside it (within four
+    // times RingReach of its centre), either way, is a miss and starts the count again; the ring still has to be passed.
+    private int _streak;
+    private float _side;
+
     private void PassRings()
     {
         if (_race is null || _nextRing >= _rings.Count) return;
         var at = World(_race.Ship);
         var ring = _rings[_nextRing];
-        if (new Vector2(at.X - ring.Position.X, at.Z - ring.Position.Z).Length() < RingReach)
+        var off = new Vector2(at.X - ring.Position.X, at.Z - ring.Position.Z);
+        float h = Mathf.DegToRad(_headings[_nextRing]);
+        float side = off.Dot(new Vector2(Mathf.Sin(h), -Mathf.Cos(h)));
+        float across = Mathf.Abs(off.Dot(new Vector2(Mathf.Cos(h), Mathf.Sin(h))));
+        if (off.Length() < RingReach)
         {
             _nextRing++;
+            _side = 0;
             ShowRings(_nextRing);
-            GD.Print(_nextRing == _rings.Count ? $"finish, frame {_frame - _start}" : $"ring {_nextRing} of {_rings.Count}");
+            if (++_streak % 3 == 0) _race.AddBoost();
+            string passed = _nextRing == _rings.Count
+                ? $"finish, frame {_frame - _start}"
+                : $"ring {_nextRing} of {_rings.Count}, {_streak} in a row";
+            GD.Print(passed);
+            return;
         }
+        if (_side != 0 && Mathf.Sign(side) != Mathf.Sign(_side) && across < RingReach * 4 && _streak > 0)
+        {
+            _streak = 0;
+            GD.Print($"missed ring {_nextRing + 1}");
+        }
+        _side = side;
     }
 
     private void ShowRings(int next = 0)
     {
+        if (next == 0) (_streak, _side) = (0, 0);
         _nextRing = next;
         int last = Math.Min(next + RingsShown, _rings.Count) - 1;
         for (int k = next; k < last; k++)
@@ -249,6 +271,83 @@ public partial class Race : Node3D
         };
     }
 
+    // Boost and turbo effects: when one fires, a ring of spray bursts out round the racer, bigger and bluer for the turbo;
+    // while the turbo runs, a trail of bright sparks streams behind and the racer flickers light blue
+    private float _fovKick;
+    private CpuParticles3D? _burst, _trail;
+
+    private void Boosted()
+    {
+        if (_race is null || _boat is null) return;
+        _burst ??= Burst();
+        _trail ??= Trail();
+        var ship = _boat.Position;
+        _burst.Position = ship + Vector3.Up * 2;
+        if (_race.Fired)
+        {
+            GD.Print($"{(_race.Turbo ? "turbo" : "boost")} at frame {_frame}, {_race.Boosts} left");
+            _burst.Amount = _race.Turbo ? 120 : 50;
+            _burst.InitialVelocityMax = _race.Turbo ? 90 : 50;
+            _burst.Color = _race.Turbo ? new Color(0.55f, 0.9f, 1f) : Colors.White;
+            _burst.Restart();
+        }
+        var ahead = new Vec(0, 0, -256).RotateY(-_race.CameraDegrees);
+        var forward = new Vector3(ahead.X, 0, ahead.Z).Normalized();
+        _trail.Position = ship - forward * 8 + Vector3.Up * 4;
+        _trail.LookAt(_trail.Position - forward, Vector3.Up);
+        _trail.Emitting = _race.Turbo && _race.BoostFrames > 0;
+        if (_racer is not null)
+            _racer.Modulate = _trail.Emitting && _frame / 3 % 2 == 0 ? new Color(0.7f, 0.95f, 1f) : Colors.White;
+    }
+
+    private CpuParticles3D Burst()
+    {
+        var p = Foam(new PlaneMesh { Size = new Vector2(4, 4) });
+        p.OneShot = true;
+        p.Emitting = false;
+        p.Explosiveness = 1;
+        p.Lifetime = 0.6;
+        p.Direction = new Vector3(1, 0, 0);
+        p.Spread = 180;
+        p.Flatness = 1;
+        p.InitialVelocityMin = 25;
+        AddChild(p);
+        return p;
+    }
+
+    private CpuParticles3D Trail()
+    {
+        var p = Foam(new SphereMesh { Radius = 1.2f, Height = 2.4f, RadialSegments = 6, Rings = 3 });
+        p.Amount = 80;
+        p.Lifetime = 0.5;
+        p.Emitting = false;
+        p.Direction = new Vector3(0, 0.3f, -1);
+        p.Spread = 20;
+        p.InitialVelocityMin = 20;
+        p.InitialVelocityMax = 40;
+        p.Color = new Color(0.6f, 0.95f, 1f);
+        AddChild(p);
+        return p;
+    }
+
+    // Unshaded, fading flecks that stay where they're left, as the wake's
+    private static CpuParticles3D Foam(Mesh mesh)
+    {
+        mesh.SurfaceSetMaterial(0, new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            VertexColorUseAsAlbedo = true,
+        });
+        var fade = new Gradient();
+        fade.SetColor(0, new Color(1, 1, 1, 1));
+        fade.SetColor(1, new Color(1, 1, 1, 0));
+        return new CpuParticles3D
+        {
+            Mesh = mesh, LocalCoords = false, Gravity = Vector3.Zero, ColorRamp = fade,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+    }
+
     // Emerald's surf bobbing (UpdateBobbingEffect in field_effect_helpers.c): the ride and its rider move a pixel every 4
     // frames, up to 4 pixels and back down, turning every 16 frames
     private static int Bob(int frame)
@@ -271,6 +370,12 @@ public partial class Race : Node3D
         if (_pilot != null)
         {
             keys = _pilot.Keys(_race.Position, _race.CameraDegrees);
+            // COURSE_BOOST_TEST=boost|turbo (development): the pilot is given boosts at frame 280 and fires one by tapping the
+            // engine three times, for stills of the effects (the pilot saves one at frame 300)
+            string test = OS.GetEnvironment("COURSE_BOOST_TEST");
+            if (test != "" && _frame == 280)
+                for (int i = test == "turbo" ? 3 : 1; i > 0; i--) _race.AddBoost();
+            if (test != "" && _frame is >= 280 and <= 286) keys = (ushort)(_frame % 2 == 1 ? BoatRace.KeyA : 0);
         }
         else
         {
@@ -327,6 +432,7 @@ public partial class Race : Node3D
         }
         // One racer in this test, so always first of one; the clock counts from the start (or the last restart)
         _hud.Show((_frame - _start) / 60.0, 1, 1, World(_race.Ship));
+        _hud.Boosts = _race.Boosts;
     }
 
     private RaceHud? _hud;
@@ -372,6 +478,10 @@ public partial class Race : Node3D
                 _cam.LookAt(_cam.Position + forward - Vector3.Up * Mathf.Tan(Mathf.DegToRad(Pitch)), Vector3.Up);
                 break;
         }
+        // A boost widens the view a little, the turbo more, easing in and out
+        _fovKick = Mathf.Lerp(_fovKick, _race.BoostFrames > 0 ? (_race.Turbo ? 16f : 7f) : 0f, 0.12f);
+        _cam.Fov += _fovKick;
+        Boosted();
         if (_racer is not null)
         {
             _racer.Position = ship + Vector3.Up * (0.5f + Bob(_frame) * RacerScale);

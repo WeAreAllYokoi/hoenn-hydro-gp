@@ -44,6 +44,10 @@ Arrow keys steer, Z or Up is the engine, X brakes, Enter starts again and 1 to 4
 left stick or the D-pad steers, A or the right trigger is the engine, B brakes, Start starts again and Y changes the
 camera. Braking while steering is a drift: it turns harder the longer it's held.
 
+Every three rings in a row earn a boost, up to three, shown as yellow arrows over the place; crossing a ring's line
+close beside it starts the count again. Three quick taps of the engine use one boost, or, with all three held, the turbo.
+`COURSE_BOOST_TEST=boost` or `turbo` makes the test pilot fire one, for stills.
+
 The rings are `src/CourseBuilder/rings.json`, drawn with the Watercraft Kit's gates, which the course builder copies
 into the output folder (build the course again if it was built before the rings). The next five are drawn, the next one
 green; a ring counts from either side, in order, so a missed one means going back. To place them along a new line, drive

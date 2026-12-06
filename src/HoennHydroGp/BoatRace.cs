@@ -1,7 +1,8 @@
 // The race itself, ported from Infinite Turbo Boat's example.c, math.h and lut.c (Stephan van den Heuvel and Casey Banner, Global
 // Game Jam 2015, CC BY-NC-SA 3.0). The numbers and their fixed-point math are the original's. What changed: the original's L and R,
 // which moved the camera for testing, are left out, and so are the engine sounds, because the game's own music owns the sound
-// channels they used. Added: the turn eases with speed (a stopped boat comes round faster), and B brakes, or drifts in a turn.
+// channels they used. Added: the turn eases with speed (a stopped boat comes round faster), B brakes, or drifts in a turn, and
+// boosts and the turbo fire on a quick triple tap of the engine.
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
@@ -123,6 +124,46 @@ internal sealed class BoatRace
     public int CameraSin, CameraCos;
     public bool EngineOn, IsOver, Flash;
 
+    // Boosts (not in the original). Every third ring in a row earns one (AddBoost), up to MaxBoosts. A quick triple tap of
+    // the engine uses one as a small boost, or, with all three held, uses them all as the turbo: faster, and for longer.
+    public const int MaxBoosts = 3;
+    private const int BoostLength = 45, TurboLength = 75, TapWindow = 24;
+    // The extra push each frame as a multiple of the engine's, in 8.8 fixed point: twice it for a boost, four times for the
+    // turbo
+    private const int BoostPush = 2 << 8, TurboPush = 4 << 8;
+
+    /// <summary>Boosts held, 0 to <see cref="MaxBoosts"/>.</summary>
+    public int Boosts { get; private set; }
+    /// <summary>Frames of boost left; <see cref="Turbo"/> says whether it's the turbo.</summary>
+    public int BoostFrames { get; private set; }
+    public bool Turbo { get; private set; }
+    /// <summary>Set for the one frame a boost or the turbo fires.</summary>
+    public bool Fired { get; private set; }
+    private int _tapFrame, _taps;
+    private ushort _lastKeys;
+
+    /// <summary>Gives the racer a boost, if they hold fewer than <see cref="MaxBoosts"/>.</summary>
+    public void AddBoost() => Boosts = Math.Min(Boosts + 1, MaxBoosts);
+
+    // Counts presses of the engine: three within TapWindow frames fire a boost, or the turbo with all three held
+    private void Tapped(ushort keys)
+    {
+        Fired = false;
+        _tapFrame++;
+        bool press = (keys & KeyA) != 0 && (_lastKeys & KeyA) == 0;
+        _lastKeys = keys;
+        if (!press) return;
+        _taps = _tapFrame <= TapWindow ? _taps + 1 : 1;
+        if (_taps == 1) _tapFrame = 0;
+        if (_taps < 3) return;
+        _taps = 0;
+        if (Boosts == 0 || BoostFrames > 0) return;
+        Turbo = Boosts == MaxBoosts;
+        Boosts = Turbo ? 0 : Boosts - 1;
+        BoostFrames = Turbo ? TurboLength : BoostLength;
+        Fired = true;
+    }
+
     /// <summary>
     /// The start of a run, as AgbMain sets it up: the boat at pixel (<paramref name="x"/>, <paramref name="y"/>) heading
     /// <paramref name="degrees"/> (0 is up the map, 180 down it), the camera 19 pixels behind it and 18 up, as the original's.
@@ -139,6 +180,7 @@ internal sealed class BoatRace
         (FramesLeft, Laps, IsOver, Flash) = (Frames, 0, false, false);
         EngineOn = false;
         (_turnFine, _driftFrames, _drift) = (0, 0, 0);
+        (Boosts, BoostFrames, Turbo, Fired, _taps, _tapFrame, _lastKeys) = (0, 0, false, false, 0, 0, 0);
     }
 
     /// <summary>One frame of the main loop, with the keys held.</summary>
@@ -184,6 +226,7 @@ internal sealed class BoatRace
         AngleOffset += AngleOffset > 0 ? -1 : AngleOffset < 0 ? 1 : 0;
         AngleOffset = Math.Min(AngleOffset, 15);
 
+        Tapped(keys);
         UpdateShip(keys);
         UpdateCamera();
         CheckForCollisions();
@@ -230,8 +273,18 @@ internal sealed class BoatRace
             Velocity = Velocity.Times(drifting ? 256 - _drift * DriftDrag / 256 : BrakeDrag);
         }
 
+        // A boost pushes harder and raises the speed cap, so with the engine held a small boost reaches about 1.8 times the
+        // usual top speed and the turbo about 3 times
+        int cap = (2 << 8) | 64;
+        if (BoostFrames > 0)
+        {
+            BoostFrames--;
+            Velocity += heading.Times(Turbo ? TurboPush : BoostPush);
+            cap = Turbo ? cap * 5 : cap * 9 / 4;
+        }
+
         Velocity = Velocity.Times(254);
-        if (Velocity.SquaredLength > ((2 << 8) | 64))
+        if (Velocity.SquaredLength > cap)
         {
             Velocity = Velocity.Times(250);
         }
