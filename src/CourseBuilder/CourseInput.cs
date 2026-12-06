@@ -54,7 +54,7 @@ public static class CourseInput
     }
 }
 
-/// <summary>A minimal RGBA PNG writer.</summary>
+/// <summary>Writes an <see cref="ImageData"/> to a file as an 8-bit RGBA PNG, for LÖVE to load.</summary>
 public static class Png
 {
     public static void Write(string path, ImageData img)

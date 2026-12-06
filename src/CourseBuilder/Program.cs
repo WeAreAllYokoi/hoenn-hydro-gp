@@ -12,7 +12,8 @@ if (args.Length < 6)
     return 2;
 }
 var data = new DecompGameData(args[0], args[1]);
-var placed = JsonSerializer.Deserialize<Dictionary<string, int[]>>(File.ReadAllText(args[3]))!;
+var placed = JsonSerializer.Deserialize<Dictionary<string, int[]>>(File.ReadAllText(args[3]))
+    ?? throw new InvalidDataException($"{args[3]} holds no maps.");
 string output = Path.GetFullPath(args[4]);
 string input = Path.Combine(output, "input");
 var ids = args.Length > 6 ? args[6..] : [.. placed.Keys];
@@ -33,7 +34,8 @@ if (love.ExitCode != 0)
 
 // The scenery's models (love/scenery.lua), from the third-party packs beside the voxel mod, go with the course so the
 // viewer finds them by the paths in each map's list
-string thirdParty = Path.GetDirectoryName(Path.GetFullPath(args[2]).TrimEnd(Path.DirectorySeparatorChar, '/'))!;
+string thirdParty = Path.GetDirectoryName(Path.GetFullPath(args[2]).TrimEnd(Path.DirectorySeparatorChar, '/'))
+    ?? throw new ArgumentException($"{args[2]} has no parent folder holding the scenery packs.");
 foreach (var (pack, name) in (ReadOnlySpan<(string, string)>)[("quaternius-stylized-nature-megakit", "megakit"), ("avramania-nature-terrain", "avramania")])
 {
     string to = Path.Combine(output, "scenery", name);

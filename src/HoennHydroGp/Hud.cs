@@ -13,8 +13,12 @@ namespace EmeraldExpansion.Mods.WaterRace;
 /// copy to video memory, which the game's VBlank interrupt carries out. One instance serves one player's race;
 /// <see cref="TearDown"/> gives back what <see cref="SetUp"/> took.
 /// </summary>
-internal sealed class RaceHud(ExpansionGame game)
+internal sealed class RaceHud
 {
+    private readonly ExpansionGame _game;
+
+    public RaceHud(ExpansionGame game) => _game = game;
+
     // BG palette bank 15, and the start of charblock 3, whose tile 0 every empty map entry of BG0 shows
     private const uint TextPalette = 0x050001E0, BlankTile = 0x0600C000;
 
@@ -61,11 +65,11 @@ internal sealed class RaceHud(ExpansionGame game)
         _number = at;
 
         // The game's own BG0 setup: InitBgsFromTemplates keeps the settings in RAM and writes no register, so the race's BG0CNT stays
-        game.Functions.Call(ctx, "InitBgsFromTemplates", 1, _templates, 1);
-        game.Functions.Call(ctx, "InitWindowsUnchecked", _templates + 4);
+        _game.Functions.Call(ctx, "InitBgsFromTemplates", 1, _templates, 1);
+        _game.Functions.Call(ctx, "InitWindowsUnchecked", _templates + 4);
 
         // The text palette goes straight to video memory: with no VBlank callback, TransferPlttBuffer never copies the game's buffer
-        uint palette = game.Functions.Call(ctx, "GetOverworldTextboxPalettePtr").AsUInt32();
+        uint palette = _game.Functions.Call(ctx, "GetOverworldTextboxPalettePtr").AsUInt32();
         for (uint i = 0; i < 16; i++)
         {
             ctx.Write16(TextPalette + i * 2, ctx.Read16(palette + i * 2));
@@ -84,9 +88,9 @@ internal sealed class RaceHud(ExpansionGame game)
 
         foreach (uint window in (uint[])[TopLine, RunOver])
         {
-            game.Functions.Call(ctx, "FillWindowPixelBuffer", window, Transparent);
-            game.Functions.Call(ctx, "PutWindowTilemap", window);
-            game.Functions.Call(ctx, "CopyWindowToVram", window, CopyFull);
+            _game.Functions.Call(ctx, "FillWindowPixelBuffer", window, Transparent);
+            _game.Functions.Call(ctx, "PutWindowTilemap", window);
+            _game.Functions.Call(ctx, "CopyWindowToVram", window, CopyFull);
         }
 
         (_seconds, _runOverShown) = (-1, false);
@@ -102,23 +106,23 @@ internal sealed class RaceHud(ExpansionGame game)
         if (seconds != _seconds)
         {
             _seconds = seconds;
-            game.Functions.Call(ctx, "FillWindowPixelBuffer", TopLine, Transparent);
+            _game.Functions.Call(ctx, "FillWindowPixelBuffer", TopLine, Transparent);
             Print(ctx, TopLine, _secondsLabelX, _secondsLeft);
             Print(ctx, TopLine, _secondsX, Number(ctx, seconds.ToString("000")));
-            game.Functions.Call(ctx, "CopyWindowToVram", TopLine, CopyGraphics);
+            _game.Functions.Call(ctx, "CopyWindowToVram", TopLine, CopyGraphics);
         }
 
         bool showRunOver = isOver && flash;
         if (showRunOver != _runOverShown)
         {
             _runOverShown = showRunOver;
-            game.Functions.Call(ctx, "FillWindowPixelBuffer", RunOver, Transparent);
+            _game.Functions.Call(ctx, "FillWindowPixelBuffer", RunOver, Transparent);
             if (showRunOver)
             {
                 Print(ctx, RunOver, _runOverX, _runOver);
             }
 
-            game.Functions.Call(ctx, "CopyWindowToVram", RunOver, CopyGraphics);
+            _game.Functions.Call(ctx, "CopyWindowToVram", RunOver, CopyGraphics);
         }
     }
 
@@ -133,16 +137,16 @@ internal sealed class RaceHud(ExpansionGame game)
             return;
         }
 
-        game.Functions.Call(ctx, "FreeAllWindowBuffers");
+        _game.Functions.Call(ctx, "FreeAllWindowBuffers");
         Guest.Machine.NativeMemory.Free(_memory);
         _memory = 0;
     }
 
     // AddTextPrinterParameterized3 with TEXT_SKIP_DRAW draws the whole string at once and leaves the copy to the caller
     private void Print(GuestContext ctx, uint window, int x, uint text) =>
-        game.Functions.Call(ctx, "AddTextPrinterParameterized3", window, FontNormal, (uint)x, 0, _colors, SkipDraw, text);
+        _game.Functions.Call(ctx, "AddTextPrinterParameterized3", window, FontNormal, (uint)x, 0, _colors, SkipDraw, text);
 
-    private int Width(GuestContext ctx, uint text) => game.Functions.Call(ctx, "GetStringWidth", FontNormal, text, 0).AsInt32();
+    private int Width(GuestContext ctx, uint text) => _game.Functions.Call(ctx, "GetStringWidth", FontNormal, text, 0).AsInt32();
 
     // The number's digits, in the one buffer kept for them
     private uint Number(GuestContext ctx, string digits)
@@ -151,7 +155,7 @@ internal sealed class RaceHud(ExpansionGame game)
         return _number;
     }
 
-    private byte[] Encode(string text) => game.Scripts.Encoding.EncodeText(text);
+    private byte[] Encode(string text) => _game.Scripts.Encoding.EncodeText(text);
 
     private static uint Put(GuestContext ctx, ref uint at, byte[] bytes)
     {

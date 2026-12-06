@@ -83,8 +83,8 @@ internal sealed class CourseArt
             Height = Math.Max(Height, map.Y + info.Height);
         }
 
-        // Each tileset pair's water colors: its commonest open-sea metatile's, and those its other open water (deep water, currents)
-        // uses that nothing else on the course does, so the boat's water replaces the sea everywhere and never a rock
+        // The colors the boat's water replaces in each tileset pair: the commonest sea metatile's, and those only open water
+        // uses, so the sea is replaced everywhere and a rock only where it shares the commonest sea tile's colors
         foreach (var group in _maps.GroupBy(m => m.Tiles))
         {
             var tiles = group.Key;

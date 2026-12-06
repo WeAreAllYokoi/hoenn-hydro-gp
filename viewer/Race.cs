@@ -16,12 +16,13 @@ public partial class Race : Node3D
     // looking 26.57 degrees down.
     private const float Fov = 53.13f, Pitch = 26.57f;
 
-    private BoatRace _race = null!;
+    // Set by Begin
+    private BoatRace? _race;
     private TestPilot? _pilot;
     private byte[] _water = [];
     private int _gx, _gy, _gw, _gh, _frame;
-    private Camera3D _cam = null!;
-    private Node3D _boat = null!;
+    private Camera3D? _cam;
+    private Node3D? _boat;
 
     /// <summary>Starts a run. <paramref name="pilot"/>: the race's test pilot drives instead of the keyboard.</summary>
     public void Begin(string folder, Camera3D cam, bool pilot)
@@ -60,7 +61,7 @@ public partial class Race : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
-        if (_cam == null) return;
+        if (_race is null || _hud is null) return;
         ushort keys = 0;
         if (_pilot != null)
         {
@@ -97,7 +98,7 @@ public partial class Race : Node3D
         _hud.Show((_frame - _start) / 60.0, 1, 1, World(_race.Ship));
     }
 
-    private RaceHud _hud = null!;
+    private RaceHud? _hud;
     private int _start;
     private int _lastBump = -1000;
     private bool _bumped;
@@ -115,6 +116,7 @@ public partial class Race : Node3D
 
     private void Place()
     {
+        if (_race is null || _cam is null || _boat is null) return;
         var ahead = new Vec(0, 0, -256).RotateY(-_race.CameraDegrees);
         var forward = new Vector3(ahead.X, 0, ahead.Z).Normalized();
         var ship = World(_race.Ship);
@@ -146,7 +148,7 @@ public partial class Race : Node3D
 
     /// <summary>Where the pilot saves stills (frames 60, 300, 560 and 820); empty for none.</summary>
     public string Shots { get; set; } = "";
-    public bool Done => _pilot?.IsDone == true || _race.IsOver;
+    public bool Done => _pilot?.IsDone == true || _race?.IsOver == true;
     public int Frame => _frame;
 }
 

@@ -96,8 +96,12 @@ internal static class Fixed
 /// One player's run on a course: the boat, the camera and the clock. <paramref name="isWall"/> answers whether a pixel of the course
 /// is a wall; the course is Emerald's own map, 8 of the race's pixels to a block (WaterRaceMod.Scale).
 /// </summary>
-internal sealed class BoatRace(Func<int, int, bool> isWall)
+internal sealed class BoatRace
 {
+    private readonly Func<int, int, bool> _isWall;
+
+    public BoatRace(Func<int, int, bool> isWall) => _isWall = isWall;
+
     private const int ShipSpeed = 8;
     private const int Mode7D = 160;
     private const int Frames = 7200;
@@ -216,7 +220,7 @@ internal sealed class BoatRace(Func<int, int, bool> isWall)
     // check_for_collisions: on a wall, the boat goes back the way it came and bounces off at half speed
     private void CheckForCollisions()
     {
-        if (isWall(Ship.X >> 8, Ship.Z >> 8))
+        if (_isWall(Ship.X >> 8, Ship.Z >> 8))
         {
             var back = -Velocity;
             Ship += back;

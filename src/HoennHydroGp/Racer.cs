@@ -11,8 +11,12 @@ namespace EmeraldExpansion.Mods.WaterRace;
 /// Puts the racer's picture in sprite tiles from tile 0 and its colors in sprite palette 0. One per player's game, because the
 /// picture is put together in memory that belongs to that game.
 /// </summary>
-public sealed class RacerSprite(ExpansionGame game)
+public sealed class RacerSprite
 {
+    private readonly ExpansionGame _game;
+
+    public RacerSprite(ExpansionGame game) => _game = game;
+
     /// <summary>The game functions <see cref="Load"/> calls, for the mod's <c>Functions.Require</c>.</summary>
     public static readonly string[] GameFunctions =
     [
@@ -71,17 +75,17 @@ public sealed class RacerSprite(ExpansionGame game)
     // The player's surfing picture from behind: a created character's own, or Brendan's or May's
     private void DrawRider(GuestContext ctx, int[] pixels)
     {
-        uint graphicsId = game.Functions.Call(ctx, "GetPlayerAvatarGraphicsIdByStateId", Surfing).AsUInt32();
-        uint info = game.Functions.Call(ctx, "ADMG_GetPlayerCharacterGraphicsInfo", graphicsId).AsUInt32();
+        uint graphicsId = _game.Functions.Call(ctx, "GetPlayerAvatarGraphicsIdByStateId", Surfing).AsUInt32();
+        uint info = _game.Functions.Call(ctx, "ADMG_GetPlayerCharacterGraphicsInfo", graphicsId).AsUInt32();
         uint colors;
         if (info != 0)
         {
-            colors = ctx.Read32(game.Functions.Call(ctx, "ADMG_GetPlayerCharacterPalette").AsUInt32());
+            colors = ctx.Read32(_game.Functions.Call(ctx, "ADMG_GetPlayerCharacterPalette").AsUInt32());
         }
         else
         {
-            info = game.Functions.Call(ctx, "GetObjectEventGraphicsInfo", graphicsId).AsUInt32();
-            colors = ctx.Read32(game.Functions.Call(ctx, "FindObjectEventPaletteByTag", ctx.Read16(info + InfoPaletteTag)).AsUInt32());
+            info = _game.Functions.Call(ctx, "GetObjectEventGraphicsInfo", graphicsId).AsUInt32();
+            colors = ctx.Read32(_game.Functions.Call(ctx, "FindObjectEventPaletteByTag", ctx.Read16(info + InfoPaletteTag)).AsUInt32());
         }
 
         var (data, height) = Frame(ctx, ctx.Read32(info + InfoAnims), ctx.Read32(info + InfoImages));
@@ -92,23 +96,23 @@ public sealed class RacerSprite(ExpansionGame game)
     // ride, and the racer takes its picture and colors before it goes
     private void DrawBlob(GuestContext ctx, int[] pixels)
     {
-        uint avatar = game.Symbols.Address("gPlayerAvatar"), arguments = game.Symbols.Address("gFieldEffectArguments");
-        var sprite = game.Layout.Struct("Sprite");
+        uint avatar = _game.Symbols.Address("gPlayerAvatar"), arguments = _game.Symbols.Address("gFieldEffectArguments");
+        var sprite = _game.Layout.Struct("Sprite");
         ctx.Write32(arguments, 0);
         ctx.Write32(arguments + 4, 0);
-        ctx.Write32(arguments + 8, ctx.Read8(avatar + (uint)game.Layout.Struct("PlayerAvatar")["objectEventId"].Offset));
-        uint id = game.Functions.Call(ctx, "FldEff_SurfBlob").AsUInt32();
+        ctx.Write32(arguments + 8, ctx.Read8(avatar + (uint)_game.Layout.Struct("PlayerAvatar")["objectEventId"].Offset));
+        uint id = _game.Functions.Call(ctx, "FldEff_SurfBlob").AsUInt32();
         if (id >= 64)
         {
             return;
         }
 
-        uint blob = game.Symbols.Address("gSprites") + id * (uint)sprite.Size;
+        uint blob = _game.Symbols.Address("gSprites") + id * (uint)sprite.Size;
         uint slot = (uint)ctx.Read16(blob + (uint)sprite["oam"].Offset + 4) >> 12;
-        uint colors = game.Symbols.Address("gPlttBufferUnfaded") + (256 + slot * 16) * 2;
+        uint colors = _game.Symbols.Address("gPlttBufferUnfaded") + (256 + slot * 16) * 2;
         var (data, height) = Frame(ctx, ctx.Read32(blob + (uint)sprite["anims"].Offset), ctx.Read32(blob + (uint)sprite["images"].Offset));
         Paint(ctx, pixels, data, height, colors, BlobTop + 32 - height / 2 - 16);
-        game.Functions.Call(ctx, "DestroySprite", blob);
+        _game.Functions.Call(ctx, "DestroySprite", blob);
     }
 
     // The picture an animation table shows facing north: its data and height, 32 wide
@@ -144,6 +148,30 @@ public sealed class RacerSprite(ExpansionGame game)
     /// </summary>
     private static (byte[] Tiles, ushort[] Palette) Reduce(int[] pixels)
     {
+        var (order, count) = CountColors(pixels);
+        var into = MergeColors(order, count);
+        var palette = order.Order().ToList();
+        int Index(int c)
+        {
+            if (c == Clear)
+            {
+                return 0;
+            }
+
+            while (into.TryGetValue(c, out int next))
+            {
+                c = next;
+            }
+
+            return palette.IndexOf(c) + 1;
+        }
+
+        return (PackTiles(pixels, Index), [0, .. palette.Select(c => (ushort)c), .. new ushort[15 - palette.Count]]);
+    }
+
+    // The picture's colors in the order they first appear, and how many pixels use each; the clear color isn't counted
+    private static (List<int> Order, Dictionary<int, long> Count) CountColors(int[] pixels)
+    {
         var order = new List<int>();
         var count = new Dictionary<int, long>();
         foreach (int c in pixels)
@@ -163,19 +191,12 @@ public sealed class RacerSprite(ExpansionGame game)
             }
         }
 
-        static long Distance(int a, int b)
-        {
-            long d = 0;
-            int[] weights = [2, 4, 3];
-            for (int s = 0, i = 0; s <= 10; s += 5, i++)
-            {
-                long k = (a >> s & 31) * 8 - (b >> s & 31) * 8;
-                d += weights[i] * k * k;
-            }
+        return (order, count);
+    }
 
-            return d;
-        }
-
+    // Merges the least-used color into its nearest until 15 are left, and returns where each merged color went
+    private static Dictionary<int, int> MergeColors(List<int> order, Dictionary<int, long> count)
+    {
         var into = new Dictionary<int, int>();
         while (order.Count > 15)
         {
@@ -204,22 +225,26 @@ public sealed class RacerSprite(ExpansionGame game)
             into[best.From] = best.To;
         }
 
-        var palette = order.Order().ToList();
-        int Index(int c)
+        return into;
+    }
+
+    // How far apart two GBA colors look, red, green and blue weighted 2, 4 and 3
+    private static long Distance(int a, int b)
+    {
+        long d = 0;
+        int[] weights = [2, 4, 3];
+        for (int s = 0, i = 0; s <= 10; s += 5, i++)
         {
-            if (c == Clear)
-            {
-                return 0;
-            }
-
-            while (into.TryGetValue(c, out int next))
-            {
-                c = next;
-            }
-
-            return palette.IndexOf(c) + 1;
+            long k = (a >> s & 31) * 8 - (b >> s & 31) * 8;
+            d += weights[i] * k * k;
         }
 
+        return d;
+    }
+
+    // The picture as 4bpp tiles in rows of eight, each pixel's color number from index
+    private static byte[] PackTiles(int[] pixels, Func<int, int> index)
+    {
         var tiles = new byte[Size * Size / 2];
         int at = 0;
         for (int ty = 0; ty < Size; ty += 8)
@@ -230,12 +255,12 @@ public sealed class RacerSprite(ExpansionGame game)
                 {
                     for (int x = 0; x < 8; x += 2)
                     {
-                        tiles[at++] = (byte)(Index(pixels[(ty + y) * Size + tx + x]) | Index(pixels[(ty + y) * Size + tx + x + 1]) << 4);
+                        tiles[at++] = (byte)(index(pixels[(ty + y) * Size + tx + x]) | index(pixels[(ty + y) * Size + tx + x + 1]) << 4);
                     }
                 }
             }
         }
 
-        return (tiles, [0, .. palette.Select(c => (ushort)c), .. new ushort[15 - palette.Count]]);
+        return tiles;
     }
 }

@@ -11,7 +11,7 @@ public partial class RaceHud : Control
     private static readonly Vector2 Finish = new(500 * 16, 280 * 16);
     private static readonly Color Ink = Color.Color8(56, 56, 56), You = Color.Color8(230, 32, 32);
 
-    private Texture2D _font = null!;
+    private Texture2D? _font;
     private readonly Dictionary<char, (int Glyph, int Width)> _glyphs = [];
     private ImageTexture? _map;
     private SubViewport? _shot;
@@ -84,6 +84,11 @@ public partial class RaceHud : Control
 
     private void Text(int x, int y, string s)
     {
+        if (_font is null)
+        {
+            return;
+        }
+
         foreach (char c in s)
         {
             if (!_glyphs.TryGetValue(c, out var g)) continue;
