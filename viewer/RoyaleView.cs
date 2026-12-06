@@ -39,7 +39,8 @@ public partial class RoyaleView : Node3D
     private string _shots = "";
     private readonly HashSet<string> _taken = [];
     private int _chase;
-    private bool _restartHeld, _cameraHeld, _restarted;
+    private bool _restartHeld, _cameraHeld, _restarted, _leaveReady;
+    private int _outFrames;
 
     /// <summary>Starts a round on the course in <paramref name="folder"/>; <paramref name="pilot"/>: a stand-in drives the player.</summary>
     public void Begin(string folder, Camera3D cam, bool pilot)
@@ -136,7 +137,7 @@ public partial class RoyaleView : Node3D
             foreach (var e in _round.Events) GD.Print($"frame {_round.Frame}: {e}");
         }
         _frame++;
-        Controls();
+        if (Controls()) return;
         Place();
         Shots();
     }
@@ -164,16 +165,24 @@ public partial class RoyaleView : Node3D
 
     // Enter or Start starts a new round; out of the round, the bottom face button (B on a Nintendo-layout pad) leaves, which
     // in this test also starts a new round. Back (Select) or V changes the camera.
-    private void Controls()
+    /// <summary>Reads the test's own buttons; true when the round starts again, so nothing more is placed this frame.</summary>
+    private bool Controls()
     {
-        if (_round is null) return;
-        bool restart = Input.IsKeyPressed(Key.Enter) || Input.IsJoyButtonPressed(0, JoyButton.Start)
-            || (_round.Riders[0].IsOut && Input.IsJoyButtonPressed(0, JoyButton.A));
-        if (restart && !_restartHeld && _shots == "") GetTree().ReloadCurrentScene();
-        _restartHeld = restart;
+        if (_round is null) return false;
         bool camera = Input.IsKeyPressed(Key.V) || Input.IsJoyButtonPressed(0, JoyButton.Back);
         if (camera && !_cameraHeld) _chase = 1 - _chase;
         _cameraHeld = camera;
+        // Leave is the bottom face button, which is also the engine: a rider knocked out with it held doesn't leave. It
+        // counts only when pressed again after being let go, a second or more after going out.
+        bool isOut = _round.Riders[0].IsOut;
+        _outFrames = isOut ? _outFrames + 1 : 0;
+        bool leave = isOut && Input.IsJoyButtonPressed(0, JoyButton.A);
+        bool restart = Input.IsKeyPressed(Key.Enter) || Input.IsJoyButtonPressed(0, JoyButton.Start) || (leave && _leaveReady);
+        _leaveReady = isOut && (_leaveReady || (!leave && _outFrames >= 60));
+        bool restarting = restart && !_restartHeld && _shots == "";
+        _restartHeld = restart;
+        if (restarting) GetTree().ReloadCurrentScene();
+        return restarting;
     }
 
     private void Place()
