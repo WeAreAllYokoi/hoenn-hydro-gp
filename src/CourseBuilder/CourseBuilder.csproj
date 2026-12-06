@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Builds the race course's 3D world: this project writes the maps and tile pictures from a pokeemerald-expansion
+    checkout, and the Emerald voxel mod's builder (third_party/voxel-mod, MIT) runs on LÖVE's LuaJIT (love/, no window),
+    loaded unchanged and then patched by love/fixes.lua, to make the meshes.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>HoennHydroGp.CourseBuilder</RootNamespace>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="love\*.lua" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,241 @@
+// The racer: the player's own character surfing, seen from behind, on what they surf on in the overworld: their water ride from
+// expansion-cosmetics, or the game's surfing Pokémon. Every picture and color comes from the player's game at run time, so the mod
+// carries none of the game's art. Part of the water race mod, CC BY-NC-SA 3.0 (LICENSE.md).
+
+using ADMG101.ModApi.Guest;
+using EmeraldExpansion.Sdk;
+
+namespace EmeraldExpansion.Mods.WaterRace;
+
+/// <summary>
+/// Puts the racer's picture in sprite tiles from tile 0 and its colors in sprite palette 0. One per player's game, because the
+/// picture is put together in memory that belongs to that game.
+/// </summary>
+public sealed class RacerSprite(ExpansionGame game)
+{
+    /// <summary>The game functions <see cref="Load"/> calls, for the mod's <c>Functions.Require</c>.</summary>
+    public static readonly string[] GameFunctions =
+    [
+        "GetPlayerAvatarGraphicsIdByStateId", "GetObjectEventGraphicsInfo", "ADMG_GetPlayerCharacterGraphicsInfo",
+        "ADMG_GetPlayerCharacterPalette", "FindObjectEventPaletteByTag", "FldEff_SurfBlob", "DestroySprite",
+    ];
+
+    /// <summary>
+    /// OAM attribute 0 without the Y position: affine with double size, 4bpp, square. Attribute 1 is <see cref="Attribute1"/> with
+    /// the X position, and attribute 2 is 0 (tile 0, priority 0, palette 0).
+    /// </summary>
+    public const ushort Attribute0 = 0x0300;
+
+    /// <summary>OAM attribute 1 without the X position: 64 × 64, affine group 0.</summary>
+    public const ushort Attribute1 = 0xC000;
+
+    // GBA memory (GBATEK): sprite tiles and sprite palettes. Sprites are mapped in 2D, as the race sets DISPCNT: each row of a
+    // sprite's tiles starts 32 tiles after the one above.
+    private const uint SpriteTiles = 0x06010000, SpritePalettes = 0x05000200;
+    private const int Size = 64, TileBytes = 32, TilesPerRow = 32, Clear = -1;
+
+    // PLAYER_AVATAR_STATE_SURFING; ANIM_STD_FACE_NORTH, the picture from behind
+    private const uint Surfing = 3, FaceNorth = 1;
+
+    // struct ObjectEventGraphicsInfo and SpriteTemplate in the game, which the SDK doesn't describe
+    private const uint InfoPaletteTag = 2, InfoAnims = 0x18, InfoImages = 0x1C;
+
+    // Where the pictures go in the 64 × 64 sprite: the surfing Pokémon's or ride's 32 × 32 at (16, 28), as the overworld centers
+    // the two sprites on the same point. The rider's 32 × 32 is 8 above it, and a ride 64 tall (the sailboat) starts 16 above it.
+    private const int Left = 16, BlobTop = 28, RiderAbove = 8;
+
+    /// <summary>Chooses nothing: the racer is the player as they surf in the overworld.</summary>
+    public void Load(GuestContext ctx)
+    {
+        var pixels = new int[Size * Size];
+        Array.Fill(pixels, Clear);
+        DrawBlob(ctx, pixels);
+        DrawRider(ctx, pixels);
+
+        var (tiles, palette) = Reduce(pixels);
+        for (int row = 0; row < Size / 8; row++)
+        {
+            for (int i = 0; i < Size / 8 * TileBytes; i += 2)
+            {
+                int at = row * Size / 8 * TileBytes + i;
+                ctx.Write16(SpriteTiles + (uint)(row * TilesPerRow * TileBytes + i), (ushort)(tiles[at] | tiles[at + 1] << 8));
+            }
+        }
+
+        for (int i = 0; i < 16; i++)
+        {
+            ctx.Write16(SpritePalettes + (uint)i * 2, palette[i]);
+        }
+    }
+
+    // The player's surfing picture from behind: a created character's own, or Brendan's or May's
+    private void DrawRider(GuestContext ctx, int[] pixels)
+    {
+        uint graphicsId = game.Functions.Call(ctx, "GetPlayerAvatarGraphicsIdByStateId", Surfing).AsUInt32();
+        uint info = game.Functions.Call(ctx, "ADMG_GetPlayerCharacterGraphicsInfo", graphicsId).AsUInt32();
+        uint colors;
+        if (info != 0)
+        {
+            colors = ctx.Read32(game.Functions.Call(ctx, "ADMG_GetPlayerCharacterPalette").AsUInt32());
+        }
+        else
+        {
+            info = game.Functions.Call(ctx, "GetObjectEventGraphicsInfo", graphicsId).AsUInt32();
+            colors = ctx.Read32(game.Functions.Call(ctx, "FindObjectEventPaletteByTag", ctx.Read16(info + InfoPaletteTag)).AsUInt32());
+        }
+
+        var (data, height) = Frame(ctx, ctx.Read32(info + InfoAnims), ctx.Read32(info + InfoImages));
+        Paint(ctx, pixels, data, height, colors, BlobTop - RiderAbove);
+    }
+
+    // The surfing Pokémon or the ride: the game makes the sprite it surfs on, which expansion-cosmetics turns into the player's
+    // ride, and the racer takes its picture and colors before it goes
+    private void DrawBlob(GuestContext ctx, int[] pixels)
+    {
+        uint avatar = game.Symbols.Address("gPlayerAvatar"), arguments = game.Symbols.Address("gFieldEffectArguments");
+        var sprite = game.Layout.Struct("Sprite");
+        ctx.Write32(arguments, 0);
+        ctx.Write32(arguments + 4, 0);
+        ctx.Write32(arguments + 8, ctx.Read8(avatar + (uint)game.Layout.Struct("PlayerAvatar")["objectEventId"].Offset));
+        uint id = game.Functions.Call(ctx, "FldEff_SurfBlob").AsUInt32();
+        if (id >= 64)
+        {
+            return;
+        }
+
+        uint blob = game.Symbols.Address("gSprites") + id * (uint)sprite.Size;
+        uint slot = (uint)ctx.Read16(blob + (uint)sprite["oam"].Offset + 4) >> 12;
+        uint colors = game.Symbols.Address("gPlttBufferUnfaded") + (256 + slot * 16) * 2;
+        var (data, height) = Frame(ctx, ctx.Read32(blob + (uint)sprite["anims"].Offset), ctx.Read32(blob + (uint)sprite["images"].Offset));
+        Paint(ctx, pixels, data, height, colors, BlobTop + 32 - height / 2 - 16);
+        game.Functions.Call(ctx, "DestroySprite", blob);
+    }
+
+    // The picture an animation table shows facing north: its data and height, 32 wide
+    private static (uint Data, int Height) Frame(GuestContext ctx, uint anims, uint images)
+    {
+        uint frame = ctx.Read16(ctx.Read32(anims + FaceNorth * 4));
+        uint size = ctx.Read16(images + 4);
+        uint data = ctx.Read8(images + 6) != 0 ? ctx.Read32(images) + frame * size : ctx.Read32(images + frame * 8);
+        return (data, (int)size * 2 / 32);
+    }
+
+    // Copies a 32-wide 4bpp picture, tiles in rows of four, onto the racer as 15-bit colors; color 0 is clear
+    private static void Paint(GuestContext ctx, int[] pixels, uint data, int height, uint colors, int top)
+    {
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < 32; x++)
+            {
+                int pair = ctx.Read8(data + (uint)((y / 8 * 4 + x / 8) * TileBytes + y % 8 * 4 + x % 8 / 2));
+                int index = x % 2 == 0 ? pair & 15 : pair >> 4;
+                if (index != 0 && top + y is >= 0 and < Size)
+                {
+                    pixels[(top + y) * Size + Left + x] = ctx.Read16(colors + (uint)index * 2) & 0x7FFF;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Brings the picture's colors down to 15, as the character items' garage does: the least-used color goes into its nearest
+    /// until 15 are left. A rider and a ride from expansion-cosmetics each have their own 15. Returns 4bpp tiles in rows of eight and
+    /// 16 colors, the first clear.
+    /// </summary>
+    private static (byte[] Tiles, ushort[] Palette) Reduce(int[] pixels)
+    {
+        var order = new List<int>();
+        var count = new Dictionary<int, long>();
+        foreach (int c in pixels)
+        {
+            if (c == Clear)
+            {
+                continue;
+            }
+
+            if (!count.TryAdd(c, 1))
+            {
+                count[c]++;
+            }
+            else
+            {
+                order.Add(c);
+            }
+        }
+
+        static long Distance(int a, int b)
+        {
+            long d = 0;
+            int[] weights = [2, 4, 3];
+            for (int s = 0, i = 0; s <= 10; s += 5, i++)
+            {
+                long k = (a >> s & 31) * 8 - (b >> s & 31) * 8;
+                d += weights[i] * k * k;
+            }
+
+            return d;
+        }
+
+        var into = new Dictionary<int, int>();
+        while (order.Count > 15)
+        {
+            (int From, int To) best = (0, 0);
+            long least = long.MaxValue;
+            foreach (int from in order)
+            {
+                foreach (int to in order)
+                {
+                    if (to == from || count[to] < count[from])
+                    {
+                        continue;
+                    }
+
+                    long d = Distance(from, to), key = d * d * count[from];
+                    if (key < least)
+                    {
+                        (least, best) = (key, (from, to));
+                    }
+                }
+            }
+
+            count[best.To] += count[best.From];
+            count.Remove(best.From);
+            order.Remove(best.From);
+            into[best.From] = best.To;
+        }
+
+        var palette = order.Order().ToList();
+        int Index(int c)
+        {
+            if (c == Clear)
+            {
+                return 0;
+            }
+
+            while (into.TryGetValue(c, out int next))
+            {
+                c = next;
+            }
+
+            return palette.IndexOf(c) + 1;
+        }
+
+        var tiles = new byte[Size * Size / 2];
+        int at = 0;
+        for (int ty = 0; ty < Size; ty += 8)
+        {
+            for (int tx = 0; tx < Size; tx += 8)
+            {
+                for (int y = 0; y < 8; y++)
+                {
+                    for (int x = 0; x < 8; x += 2)
+                    {
+                        tiles[at++] = (byte)(Index(pixels[(ty + y) * Size + tx + x]) | Index(pixels[(ty + y) * Size + tx + x + 1]) << 4);
+                    }
+                }
+            }
+        }
+
+        return (tiles, [0, .. palette.Select(c => (ushort)c), .. new ushort[15 - palette.Count]]);
+    }
+}

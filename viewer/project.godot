@@ -1,0 +1,14 @@
+config_version=5
+
+[application]
+config/name="hoenn-hydro-gp course viewer"
+run/main_scene="res://viewer.tscn"
+
+[display]
+window/size/viewport_width=1200
+window/size/viewport_height=800
+window/vsync/vsync_mode=0
+
+[dotnet]
+
+project/assembly_name="HoennHydroGpViewer"

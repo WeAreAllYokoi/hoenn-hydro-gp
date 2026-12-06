@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The water race prototype: water-race.dll plus mod.json. Its race is ported from Infinite Turbo Boat (Global Game Jam 2015) and
+    keeps that game's licence, CC BY-NC-SA 3.0, with the whole mod: see LICENSE.md. It builds on its own against the Emerald
+    Expansion SDK package.
+  -->
+  <PropertyGroup>
+    <AssemblyName>water-race</AssemblyName>
+    <RootNamespace>EmeraldExpansion.Mods.WaterRace</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="assets\*.img" LogicalName="%(Filename)%(Extension)" />
+    <None Include="mod.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- For compiling only: the game provides these -->
+    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.4" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>

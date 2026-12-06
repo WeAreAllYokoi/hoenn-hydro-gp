@@ -1,0 +1,18 @@
+{
+  "id": "water-race",
+  "game_id": "emerald-expansion",
+  "display_name": "Water Race (prototype)",
+  "version": "0.1.0",
+  "authors": [
+    "Stephan van den Heuvel",
+    "Casey Banner",
+    "WeAreAllYokoi"
+  ],
+  "minimum_recomp_version": "0.1.0",
+  "short_description": "A prototype boat race for events, from Infinite Turbo Boat. CC BY-NC-SA 3.0.",
+  "description": "A prototype of an event race. The race is Infinite Turbo Boat by Stephan van den Heuvel and Casey Banner (Global Game Jam 2015), ported to run inside the game. Licensed CC BY-NC-SA 3.0.",
+  "dependencies": [
+    "emerald-expansion-sdk:^0.2.1"
+  ],
+  "enabled_by_default": true
+}
