@@ -1,5 +1,6 @@
 // The race's HUD in the viewer test: no windows, straight over the picture. Time since the start
-// top left, the map of the race area top right, the place bottom left. Drawn on the GBA's 240x160 grid, enlarged to the
+// top left, the map of the race area top right, the place bottom left with the boosts held over it, and with items on, the
+// dives and Poké Balls held bottom right as the battle royale shows them. Drawn on the GBA's 240x160 grid, enlarged to the
 // window, in Emerald's own font (hud-font.png and hud-font.json, written by the course builder from the game's data).
 using Godot;
 
@@ -82,23 +83,14 @@ public partial class RaceHud : Control
 
     /// <summary>Boosts held: three arrows over the place, yellow for each one held, dim for the rest.</summary>
     public int Boosts { get; set; }
-    private static readonly Color Lit = Color.Color8(255, 210, 60), Dim = Color.Color8(168, 178, 222);
-    // The arrow, 5 x 7 pixels, drawn with a 1-pixel dark outline as the HUD's text is
-    private static readonly string[] Arrow = ["##...", ".##..", "..##.", "...##", "..##.", ".##..", "##..."];
 
-    private void Sprite(string[] rows, int x, int y, Color fill)
-    {
-        for (int pass = 0; pass < 2; pass++)
-            for (int r = 0; r < rows.Length; r++)
-                for (int c = 0; c < rows[r].Length; c++)
-                {
-                    if (rows[r][c] != '#') continue;
-                    if (pass == 0)
-                        DrawRect(new Rect2(x + c - 1, y + r - 1, 3, 3), Ink);
-                    else
-                        DrawRect(new Rect2(x + c, y + r, 1, 1), fill);
-                }
-    }
+    /// <summary>Dives and Poké Balls held, shown once <see cref="ShowItems"/> has given the ball's picture.</summary>
+    public int Dives { get; set; }
+    public int Balls { get; set; }
+    private Texture2D? _ball;
+
+    /// <summary>Shows the dives and Poké Balls held, with the thrown ball's picture <paramref name="ball"/>.</summary>
+    public void ShowItems(Texture2D ball) => _ball = ball;
 
     private static Vector2 ToMap(Vector2 p) => new(Mathf.Floor((p.X - MapX) / MapW * 64), Mathf.Floor((p.Y - MapZ) / MapH * 48));
 
@@ -121,8 +113,12 @@ public partial class RaceHud : Control
     {
         Text(6, 4, _time);
         Text(6, (int)_grid.Y - 20, _place);
-        for (int i = 0; i < 3; i++)
-            Sprite(Arrow, 7 + i * 6, (int)_grid.Y - 33, i < Boosts ? Lit : Dim);
+        HudParts.Boosts(this, 7, (int)_grid.Y - 33, Boosts);
+        if (_ball != null)
+        {
+            HudParts.Dives(this, (int)_grid.X, (int)_grid.Y, Dives);
+            HudParts.Balls(this, _ball, (int)_grid.X, (int)_grid.Y, Balls);
+        }
         // The map in a dark grey frame, 1 pixel wide, 2 pixels from the top right corner
         int right = (int)_grid.X;
         DrawRect(new Rect2(right - 68, 2, 66, 50), Ink);

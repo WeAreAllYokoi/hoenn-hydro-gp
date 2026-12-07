@@ -10,7 +10,7 @@ public partial class RoyaleHud : Control
     private static readonly Color Ink = Color.Color8(56, 56, 56), You = Color.Color8(230, 32, 32);
     private static readonly Color Green = Color.Color8(112, 248, 168), Yellow = Color.Color8(248, 224, 56), Red = Color.Color8(248, 88, 56);
     private static readonly Color Empty = Color.Color8(80, 104, 88), Label = Color.Color8(248, 216, 64);
-    private static readonly Color Bubble = Color.Color8(120, 184, 248), NextRing = Color.Color8(248, 224, 56);
+    private static readonly Color NextRing = Color.Color8(248, 224, 56);
 
     private Texture2D? _font, _ball, _electrode;
     private readonly Dictionary<char, (int Glyph, int Width)> _glyphs = [];
@@ -150,49 +150,14 @@ public partial class RoyaleHud : Control
             return;
         }
         // Dives: two bubble slots; Poké Balls held, to their left
-        for (int i = 0; i < 2; i++)
-        {
-            var c = new Vector2(right - 26 + i * 14, bottom - 12);
-            if (i < _dives)
-            {
-                DrawCircle(c, 6, Ink);
-                DrawCircle(c, 5, Bubble);
-                DrawRect(new Rect2(c.X - 3, c.Y - 4, 2, 2), Colors.White);
-            }
-            else
-            {
-                DrawArc(c, 5.5f, 0, Mathf.Tau, 24, Ink, 1);
-                DrawArc(c, 4.5f, 0, Mathf.Tau, 24, Color.Color8(200, 200, 200), 1);
-            }
-        }
-        if (_ball != null)
-        {
-            for (int i = 0, x = right - 50; i < _balls; i++, x -= 16)
-                DrawTextureRectRegion(_ball, new Rect2(x, bottom - 20, 16, 16), new Rect2(0, 0, 16, 16));
-        }
+        HudParts.Dives(this, right, bottom, _dives);
+        HudParts.Balls(this, _ball, right, bottom, _balls);
         // Electrode held: its party menu icon, 16 x 16 like the balls, bottom left over the boosts
         if (_electrode != null && _electrodes > 0)
             DrawTextureRect(_electrode, new Rect2(5, bottom - 53, 16, 16), false);
         // Boosts held, as the race shows them: three arrows over the riders left, yellow for each one held, dim for the rest
-        for (int i = 0; i < 3; i++)
-            Sprite(Arrow, 7 + i * 6, bottom - 33, i < _boosts ? Lit : Dim);
+        HudParts.Boosts(this, 7, bottom - 33, _boosts);
     }
-
-    /// <summary>The race HUD's boost arrow, 5 x 7 pixels, and its colours (lit when held, dim when not).</summary>
-    public static readonly string[] Arrow = ["##...", ".##..", "..##.", "...##", "..##.", ".##..", "##..."];
-    public static readonly Color Lit = Color.Color8(255, 210, 60), Dim = Color.Color8(168, 178, 222);
-
-    // A picture from rows of '#', with a 1-pixel dark outline as the HUD's text has
-    private void Sprite(string[] rows, int x, int y, Color fill)
-    {
-        var dots = Dots(rows).ToList();
-        foreach (var (c, r) in dots) DrawRect(new Rect2(x + c - 1, y + r - 1, 3, 3), Ink);
-        foreach (var (c, r) in dots) DrawRect(new Rect2(x + c, y + r, 1, 1), fill);
-    }
-
-    /// <summary>The (column, row) of every '#' in a picture drawn as rows of text.</summary>
-    public static IEnumerable<(int Column, int Row)> Dots(string[] rows) =>
-        rows.Index().SelectMany(row => row.Item.Index().Where(c => c.Item == '#').Select(c => (c.Index, row.Index)));
 
     private void Ring(Vector2 c, float r, Rect2 clip)
     {

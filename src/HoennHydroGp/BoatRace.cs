@@ -2,7 +2,7 @@
 // Game Jam 2015, CC BY-NC-SA 3.0). The numbers and their fixed-point math are the original's. What changed: the original's L and R,
 // which moved the camera for testing, are left out, and so are the engine sounds, because the game's own music owns the sound
 // channels they used. Added: the turn eases with speed (a stopped boat comes round faster), B brakes, or drifts in a turn, and
-// boosts and the turbo fire on a quick triple tap of the engine.
+// boosts and the turbo fire on a quick triple tap of the engine, and a Poké Ball's hit slows the boat or spins it out.
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
@@ -125,7 +125,9 @@ internal sealed class BoatRace
     public bool EngineOn, IsOver, Flash;
 
     // Boosts (not in the original). Every third ring in a row earns one (AddBoost), up to MaxBoosts. A quick triple tap of
-    // the engine uses one as a small boost, or, with all three held, uses them all as the turbo: faster, and for longer.
+    // the engine, or a press of KeyBoost, uses one as a small boost, or, with all three held, uses them all as the turbo:
+    // faster, and for longer.
+    public const ushort KeyBoost = 0x1000;
     public const int MaxBoosts = 3;
     private const int BoostLength = 45, TurboLength = 75, TapWindow = 24;
     // The extra push each frame as a multiple of the engine's, in 8.8 fixed point: twice it for a boost, four times for the
@@ -145,18 +147,83 @@ internal sealed class BoatRace
     /// <summary>Gives the racer a boost, if they hold fewer than <see cref="MaxBoosts"/>.</summary>
     public void AddBoost() => Boosts = Math.Min(Boosts + 1, MaxBoosts);
 
-    // Counts presses of the engine: three within TapWindow frames fire a boost, or the turbo with all three held
+    // Hits (not in the original), for the race's Poké Balls. A hit slows the boat for SlowLength frames. Hits less than
+    // StackWindow frames apart stack, each slowing harder: the boat keeps 256 - StackDrag x hits of every 256 of its speed
+    // each frame (248, then 240). The third stacked hit spins it out: it stops where it is for SpinLength frames, then
+    // drives on at once and can't be hit for SafeLength frames.
+    public const int SlowLength = 30, StackWindow = 120, SpinLength = 60, SafeLength = 90, SpinHits = 3;
+    private const int StackDrag = 8;
+
+    /// <summary>Hits stacked now (0 once StackWindow frames pass with no hit).</summary>
+    public int Hits { get; private set; }
+    public int SlowFrames { get; private set; }
+    /// <summary>Frames of a spin-out left; the boat stands still and its keys do nothing.</summary>
+    public int SpinFrames { get; private set; }
+    /// <summary>Frames after a spin-out when the boat can't be hit.</summary>
+    public int SafeFrames { get; private set; }
+    public bool CanBeHit => SpinFrames == 0 && SafeFrames == 0;
+    private int _sinceHit = StackWindow;
+
+    /// <summary>A hit: slows the boat, or spins it out on the third stacked hit. Does nothing while it can't be hit.</summary>
+    public void Hit()
+    {
+        if (!CanBeHit) return;
+        Hits = _sinceHit < StackWindow ? Hits + 1 : 1;
+        _sinceHit = 0;
+        if (Hits < SpinHits)
+        {
+            SlowFrames = SlowLength;
+            return;
+        }
+        (Hits, SlowFrames, SpinFrames, Velocity) = (0, 0, SpinLength, default);
+        (BoostFrames, Turbo) = (0, false);
+    }
+
+    // A frame of the hits' timers, before the boat moves; true while it's spinning out
+    private bool Hurt()
+    {
+        if (_sinceHit < StackWindow && ++_sinceHit == StackWindow) Hits = 0;
+        if (SafeFrames > 0) SafeFrames--;
+        if (SpinFrames > 0)
+        {
+            Velocity = default;
+            if (--SpinFrames == 0) SafeFrames = SafeLength;
+            return true;
+        }
+        if (SlowFrames > 0)
+        {
+            Velocity = Velocity.Times(256 - StackDrag * Hits);
+            SlowFrames--;
+        }
+        return false;
+    }
+
+    // Counts presses of the engine: three within TapWindow frames fire a boost, or the turbo with all three held. A press
+    // of KeyBoost fires one at once.
     private void Tapped(ushort keys)
     {
         Fired = false;
         _tapFrame++;
         bool press = (keys & KeyA) != 0 && (_lastKeys & KeyA) == 0;
+        bool boost = (keys & KeyBoost) != 0 && (_lastKeys & KeyBoost) == 0;
         _lastKeys = keys;
+        if (boost)
+        {
+            _taps = 0;
+            Fire();
+            return;
+        }
         if (!press) return;
         _taps = _tapFrame <= TapWindow ? _taps + 1 : 1;
         if (_taps == 1) _tapFrame = 0;
         if (_taps < 3) return;
         _taps = 0;
+        Fire();
+    }
+
+    // Uses a boost, or all three as the turbo, unless none is held or one is running
+    private void Fire()
+    {
         if (Boosts == 0 || BoostFrames > 0) return;
         Turbo = Boosts == MaxBoosts;
         Boosts = Turbo ? 0 : Boosts - 1;
@@ -181,12 +248,17 @@ internal sealed class BoatRace
         EngineOn = false;
         (_turnFine, _driftFrames, _drift) = (0, 0, 0);
         (Boosts, BoostFrames, Turbo, Fired, _taps, _tapFrame, _lastKeys) = (0, 0, false, false, 0, 0, 0);
+        (Hits, SlowFrames, SpinFrames, SafeFrames, _sinceHit) = (0, 0, 0, 0, StackWindow);
     }
 
     /// <summary>One frame of the main loop, with the keys held.</summary>
     public void Step(ushort keys)
     {
         CameraDegrees = (CameraDegrees % 360 + 360) % 360;
+        // Spinning out, the keys do nothing, and one held through it counts as a press only when pressed again
+        ushort held = keys;
+        bool spinning = Hurt();
+        if (spinning) keys = 0;
 
         // The original turns a degree a frame at any speed. Here the turn eases with speed along a cosine, so a slow boat
         // comes round faster with no sudden change: 3 degrees a frame at a standstill down to 1 at full speed. Degrees are
@@ -226,7 +298,8 @@ internal sealed class BoatRace
         AngleOffset += AngleOffset > 0 ? -1 : AngleOffset < 0 ? 1 : 0;
         AngleOffset = Math.Min(AngleOffset, 15);
 
-        Tapped(keys);
+        if (spinning) (Fired, _lastKeys) = (false, held);
+        else Tapped(keys);
         UpdateShip(keys);
         UpdateCamera();
         CheckForCollisions();

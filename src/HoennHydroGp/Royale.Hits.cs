@@ -1,5 +1,5 @@
 // The battle royale's hits: riders bumping and ramming, pickups, thrown Electrode and Poké Balls, and the spot-finding
-// helpers the round uses. The rest of the round is in Royale.cs.
+// helpers the round uses. The rest of the round is in Royale.cs; taking pickups and moving balls are the shared items'.
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
@@ -68,40 +68,13 @@ internal sealed partial class Royale
         }
     }
 
-    private void PickUp()
+    // Dives, Poké Balls and boosts are the shared items' to take; Electrode is the battle royale's own
+    private void PickUp() => _items.PickUp(_riders, (r, p) =>
     {
-        foreach (var p in _pickups)
-        {
-            if (p.Taken) continue;
-            foreach (var r in _riders)
-            {
-                if (r.IsOut || r.IsDiving) continue;
-                var (x, y) = r.At;
-                if ((x - p.X) * (x - p.X) + (y - p.Y) * (y - p.Y) >= PickupReach * PickupReach) continue;
-                if (p.Kind == PickupKind.Dive && r.Dives < Settings.DivesHeld)
-                    r.Dives++;
-                else if (p.Kind == PickupKind.Ball && r.Balls < Settings.BallsHeld)
-                    r.Balls++;
-                else if (p.Kind == PickupKind.Electrode && r.Electrodes < Settings.ElectrodesHeld)
-                    r.Electrodes++;
-                else if (p.Kind == PickupKind.Boost && r.Boat.Boosts < BoatRace.MaxBoosts)
-                    r.Boat.AddBoost();
-                else
-                    continue;
-                p.Taken = true;
-                Events.Add($"rider {r.Id} picks up {Named(p.Kind)}");
-                break;
-            }
-        }
-    }
-
-    private static string Named(PickupKind kind) => kind switch
-    {
-        PickupKind.Dive => "a dive",
-        PickupKind.Ball => "a Poké Ball",
-        PickupKind.Electrode => "Electrode",
-        _ => "a boost",
-    };
+        if (p.Kind != PickupKind.Electrode || r.Electrodes >= Settings.ElectrodesHeld) return false;
+        r.Electrodes++;
+        return true;
+    });
 
     // A thrown Electrode flies straight on until its flight ends or it reaches land, then floats where it stopped. The first
     // other rider it hits, or who runs into it, is slowed, shocked and bounced off, and it's used up. It never hits its
@@ -138,46 +111,16 @@ internal sealed partial class Royale
         _electrodes.RemoveAll(e => e.Done);
     }
 
-    private void MoveBalls()
+    // A Poké Ball's hit: damage and a push the way the ball was going
+    private void MoveBalls() => _items.MoveBalls(_riders, (t, b, ux, uy) =>
     {
-        foreach (var b in _balls)
-        {
-            if (b.Done) continue;
-            b.Frames++;
-            var t = _riders[b.Target];
-            var (tx, ty) = t.At;
-            float dx = tx - b.X, dy = ty - b.Y, d = MathF.Sqrt(dx * dx + dy * dy);
-            if (t.IsOut || b.Frames > Settings.BallLifeFrames)
-            {
-                b.Done = true;
-                continue;
-            }
-            if (d < BallReach)
-            {
-                b.Done = true;
-                if (t.IsDiving)
-                {
-                    Events.Add($"rider {b.Thrower}'s Poké Ball misses rider {t.Id}, who's diving");
-                    continue;
-                }
-                Nudge(t, dx / Math.Max(d, 0.01f) * 1.5f, dy / Math.Max(d, 0.01f) * 1.5f);
-                Hit(t, b.Thrower, Settings.BallDamage);
-                Events.Add($"rider {b.Thrower}'s Poké Ball hits rider {t.Id}");
-                continue;
-            }
-            b.X += dx / d * Settings.BallSpeed;
-            b.Y += dy / d * Settings.BallSpeed;
-            if (_isWall((int)b.X, (int)b.Y)) b.Done = true;
-        }
-        _balls.RemoveAll(b => b.Done);
-    }
+        Nudge(t, ux * 1.5f, uy * 1.5f);
+        Hit(t, b.Thrower, Settings.BallDamage);
+        return true;
+    });
 
-    // The heading as a unit vector in pixels: BoatRace's forward is (0, 0, -1) turned by -CameraDegrees
-    public static (float X, float Y) Forward(BoatRace boat)
-    {
-        double a = boat.CameraDegrees * Math.PI / 180;
-        return ((float)Math.Sin(a), -(float)Math.Cos(a));
-    }
+    // The heading as a unit vector in pixels (the shared items' Forward)
+    public static (float X, float Y) Forward(BoatRace boat) => Items.Forward(boat);
 
     // Moves a rider (and BoatRace's camera with it) unless that would put it in a wall
     private void Move(RoyaleRider r, float dx, float dy)

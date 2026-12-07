@@ -12,6 +12,9 @@
     <Compile Include="..\src\HoennHydroGp\BoatRace.cs" Link="Race\BoatRace.cs" />
     <Compile Include="..\src\HoennHydroGp\TestPilot.cs" Link="Race\TestPilot.cs" />
     <Compile Include="..\src\HoennHydroGp\Royale*.cs" LinkBase="Race" />
+    <Compile Include="..\src\HoennHydroGp\Items.cs" Link="Race\Items.cs" />
+    <Compile Include="..\src\HoennHydroGp\RaceItems.cs" Link="Race\RaceItems.cs" />
+    <Compile Include="..\src\HoennHydroGp\RacePilot.cs" Link="Race\RacePilot.cs" />
   </ItemGroup>
 
 </Project>

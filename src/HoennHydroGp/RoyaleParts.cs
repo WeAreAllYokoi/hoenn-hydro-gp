@@ -1,5 +1,5 @@
-// The battle royale's settings and the things in a round: riders, pickups, thrown Electrode and Poké Balls. The round
-// itself is in Royale.cs.
+// The battle royale's settings and the things in a round: riders and thrown Electrode (pickups and Poké Balls are the
+// shared items, in Items.cs). The round itself is in Royale.cs.
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
@@ -69,18 +69,19 @@ internal sealed record RoyaleSettings
     public int ThrowRange { get; init; } = 160;
     public float BallSpeed { get; init; } = 3.5f;
     public int BallLifeFrames { get; init; } = 4 * 60;
+
+    /// <summary>The shared items' numbers from these (a diver doesn't slow in the battle royale).</summary>
+    public ItemRules ItemRules => new(DivesHeld, BallsHeld, DiveFrames, 256, ThrowRange, BallSpeed, BallLifeFrames);
 }
 
 internal readonly record struct CircleStage(int WaitFrames, int MoveFrames, int Radius, int DamagePerSecond);
 
-/// <summary>One rider in a round.</summary>
-internal sealed class RoyaleRider(int id, BoatRace boat)
+/// <summary>One rider in a round: the shared items' rider (boat, dives, Poké Balls) with the battle royale's own parts.</summary>
+internal sealed class RoyaleRider(int id, BoatRace boat) : ItemRider(id, boat)
 {
-    public int Id { get; } = id;
-    public BoatRace Boat { get; } = boat;
     public float Health;
-    public int Dives, Balls, Electrodes;
-    public int DivingFrames, RammingFrames, RamCooldown, SlowFrames;
+    public int Electrodes;
+    public int RammingFrames, RamCooldown, SlowFrames;
 
     /// <summary>Frames since a hit last showed (for a flash), or a large number.</summary>
     public int HitFrames = 1000;
@@ -88,29 +89,10 @@ internal sealed class RoyaleRider(int id, BoatRace boat)
     /// <summary>Who hit this rider last, and when: an elimination goes to them.</summary>
     public int LastHitBy = -1, LastHitFrame = -100000;
 
-    public bool IsOut;
-
     /// <summary>The place a rider finished in (1 for the winner), or 0 while still in.</summary>
     public int Place;
 
-    public bool IsDiving => DivingFrames > 0;
     public bool IsRamming => RammingFrames > 0;
-
-    /// <summary>Where the rider is, in pixels.</summary>
-    public (float X, float Y) At => (Boat.Ship.X / 256f, Boat.Ship.Z / 256f);
-}
-
-internal enum PickupKind
-{
-    Dive,
-    Ball,
-    Electrode,
-    Boost,
-}
-
-internal sealed record Pickup(PickupKind Kind, float X, float Y)
-{
-    public bool Taken { get; set; }
 }
 
 /// <summary>A thrown Electrode: flying from the thrower, then floating as a trap until it hits a rider.</summary>
@@ -121,14 +103,4 @@ internal sealed class ThrownElectrode(int thrower, float x, float y, float dx, f
     public readonly float Dx = dx, Dy = dy;
     public int Frames;
     public bool Flying = true, Done;
-}
-
-/// <summary>A thrown Poké Ball, homing in on its target.</summary>
-internal sealed class ThrownBall(int thrower, int target, float x, float y)
-{
-    public int Thrower { get; } = thrower;
-    public int Target { get; } = target;
-    public float X = x, Y = y;
-    public int Frames;
-    public bool Done;
 }

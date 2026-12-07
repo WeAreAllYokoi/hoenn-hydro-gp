@@ -40,13 +40,23 @@ dotnet run --project src/CourseBuilder -- <pokeemerald-expansion> <cache folder>
 COURSE_RACE=drive godot --path viewer -- <output folder> src/CourseBuilder/course-maps.json <pictures folder> none
 ```
 
-Arrow keys steer, Z or Up is the engine, X brakes, Enter starts again and 1 to 4 change the camera. On a controller the
-left stick or the D-pad steers, A or the right trigger is the engine, B brakes, Start starts again and Y changes the
-camera. Braking while steering is a drift: it turns harder the longer it's held.
+Arrow keys steer, Z or Up is the engine, X brakes, Space fires a boost, Enter starts again and 1 to 4 change the camera.
+On a controller the left stick or the D-pad steers, A is the engine, B brakes, the right trigger fires a boost, Start
+starts again and Y changes the camera. Braking while steering is a drift: it turns harder the longer it's held.
 
 Every three rings in a row earn a boost, up to three, shown as yellow arrows over the place; crossing a ring's line
-close beside it starts the count again. Three quick taps of the engine use one boost, or, with all three held, the turbo.
-`COURSE_BOOST_TEST=boost` or `turbo` makes the test pilot fire one, for stills.
+close beside it starts the count again. Three quick taps of the engine, or the boost button, use one boost, or, with all
+three held, the turbo. `COURSE_BOOST_TEST=boost`, `turbo` or `button` (a boost with the boost button) makes the test
+pilot fire one, for stills.
+
+With `COURSE_PICTURES=<pictures folder>` set (the battle royale's pictures, made as below) the race has items and three
+stand-in racers (`COURSE_RIVALS` sets how many). Three Poké Balls and two dives float in the middle of rings picked at
+random; each moves to another ring after 20 seconds, and one taken comes back in another after 10. R throws a ball (S on
+the keyboard) at the nearest racer ahead in clear view, which homes in, or straight ahead if there's no one. A hit slows
+the racer for half a second, and hits close together stack; the third spins them out, then they can't be hit for a
+moment. L dives (A on the keyboard): for a second the racer is under, can't be aimed at or hit, and slows a little. The
+rules are `src/HoennHydroGp/RaceItems.cs`, on the items the battle royale shares (`Items.cs`), and the hits are in
+`BoatRace`. `COURSE_ITEMS_TEST=pickups`, `rivals`, `throw`, `hit` or `dive` makes the test pilot show one, for stills.
 
 The rings are `src/CourseBuilder/rings.json`, drawn with the Watercraft Kit's gates, which the course builder copies
 into the output folder (build the course again if it was built before the rings). The next five are drawn, the next one
@@ -71,11 +81,11 @@ ROYALE_PICTURES=<pictures folder> COURSE_RACE=royale godot --path viewer -- <out
 ```
 
 Steering, the engine, the brake and the boosts work as in the race. On a controller, by position: the top face button
-rams, L dives under for a moment (bumps, rams and Electrode pass over, and a Poké Ball that reaches the rider misses), R
-throws a Poké Ball at a rider in clear view ahead, which homes in, and the left face button throws Electrode, which
-flies a short way and then floats as a trap. On the keyboard: C rams, A dives, S throws a Poké Ball and D throws
-Electrode. Dives, Poké Balls, Electrode and boosts are picked up on the sea. Enter or Start starts a new round, and V or
-Select changes the camera.
+rams, L dives under for a moment (bumps, rams and Electrode pass over, no one can aim at the rider, and a Poké Ball that
+reaches them misses), R throws a Poké Ball at a rider in clear view ahead, which homes in, and the left face button
+throws Electrode, which flies a short way and then floats as a trap. On the keyboard: C rams, A dives, S throws a Poké
+Ball and D throws Electrode. Dives, Poké Balls, Electrode and boosts are picked up on the sea. Enter or Start starts a
+new round, and V or Select changes the camera.
 
 The other riders are stand-ins (`RoyalePilot`). `COURSE_RACE=royale-pilot` lets one drive the player's rider too.
 `ROYALE_RIDERS` sets the riders in a round (16), `ROYALE_SEED` the round's random seed, `ROYALE_PACE` runs the circle

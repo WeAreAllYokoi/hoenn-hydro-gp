@@ -23,8 +23,7 @@ public partial class Race : Node3D
     private int _gx, _gy, _gw, _gh, _frame;
     private Camera3D? _cam;
     private Node3D? _boat;
-    private Sprite3D? _racer;
-    private CpuParticles3D? _wake;
+    private RiderLook? _look;
     private bool _restarted;
 
     /// <summary>
@@ -44,23 +43,23 @@ public partial class Race : Node3D
         _race = new BoatRace((x, y) => _bumped = !IsWater(x >> 3, y >> 3));
         _race.Reset(StartX * 8 + 4, StartY * 8 + 4, StartDegrees);
         _pilot = pilot ? new TestPilot() : null;
-        // The racer: racer.png from the course folder (the in-game race's picture, see README), else an orange block the size
-        // of a racer, pointed the way it heads
+        // The racer: racer.png from the course folder (the in-game race's picture, see README), drawn as Riders.cs draws
+        // racers, else an orange block the size of a racer, pointed the way it heads
         string picture = folder.PathJoin("racer.png");
+        Image? racer = null;
         if (Godot.FileAccess.FileExists(picture))
         {
-            _racer = RacerPicture(Image.LoadFromFile(picture));
-            _boat = _racer;
-            _wake = Wake();
-            AddChild(_wake);
+            racer = Image.LoadFromFile(picture);
+            _look = new RiderLook(this, RiderPictures.Load(racer, OS.GetEnvironment("COURSE_PICTURES"), null));
+            _boat = _look.Sprite;
         }
         else
         {
             var mesh = new BoxMesh { Size = new Vector3(10, 6, 16) };
             var mat = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.55f, 0.1f) };
             _boat = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat };
+            AddChild(_boat);
         }
-        AddChild(_boat);
         // The HUD over the picture, on the GBA's 240x160 grid enlarged to the window
         var layer = new CanvasLayer();
         AddChild(layer);
@@ -69,9 +68,10 @@ public partial class Race : Node3D
         _hud.Load(folder);
         // The first placement jumps to the start, as a restart does
         _restarted = true;
+        Rings(folder, rings);
+        SetUpItems(racer);
         Place();
         Record();
-        Rings(folder, rings);
     }
 
     // The rings: src/CourseBuilder/rings.json, [{x, z, heading}] in course units (made by viewer/rings_from_line.py from a
@@ -87,6 +87,8 @@ public partial class Race : Node3D
     };
     private readonly System.Collections.Generic.List<Node3D> _rings = [];
     private readonly System.Collections.Generic.List<float> _headings = [];
+    // The rings' middles, in course units (x, z)
+    private readonly System.Collections.Generic.List<Vector2> _ringCentres = [];
     // A turn of more than this between two rings: the rings after it stay hidden until the one before it is passed, so a
     // player coming back the way they went doesn't see the return leg's rings early
     private const float TurnAround = 90f;
@@ -120,6 +122,7 @@ public partial class Race : Node3D
             AddChild(gate);
             _rings.Add(gate);
             _headings.Add((float)r["heading"]);
+            _ringCentres.Add(new Vector2((float)r["x"], (float)r["z"]));
         }
         // The two loaded gates were only copied from
         ring.Free();
@@ -210,151 +213,8 @@ public partial class Race : Node3D
 
     public override void _ExitTree() => _record?.Dispose();
 
-    // The racer's picture at 70% of Emerald's scale (units are the GBA's pixels): upright on the water, turned to face the
-    // camera, its lower edge 2 pixels under the surface. Emerald's flat surf splash, the white pixels on the outside of the
-    // ride's lower edge, is left off: it doesn't bob with the water, and the wake takes its place. The rule (near-white
-    // pixels touching clear ones in the bottom 12 rows) would also trim a ride whose own lower edge is white.
-    private const float RacerScale = 0.7f;
-
-    private static Sprite3D RacerPicture(Image image)
-    {
-        image.Convert(Image.Format.Rgba8);
-        int w = image.GetWidth(), h = image.GetHeight();
-        for (int pass = 0; pass < 3; pass++)
-        {
-            var clear = new System.Collections.Generic.List<(int, int)>();
-            for (int y = Math.Max(0, h - 12); y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    var c = image.GetPixel(x, y);
-                    if (c.A > 0 && c.R > 0.78f && c.G > 0.78f && c.B > 0.78f && Clear(image, x - 1, y) | Clear(image, x + 1, y)
-                        | Clear(image, x, y - 1) | Clear(image, x, y + 1))
-                        clear.Add((x, y));
-                }
-            }
-            foreach (var (x, y) in clear) image.SetPixel(x, y, new Color(0, 0, 0, 0));
-        }
-        return new Sprite3D
-        {
-            Texture = ImageTexture.CreateFromImage(image), PixelSize = RacerScale, Offset = new Vector2(0, h / 2f - 2),
-            Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-            AlphaCut = SpriteBase3D.AlphaCutMode.Discard, Shaded = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
-    }
-
-    // Off the picture counts as clear
-    private static bool Clear(Image image, int x, int y) =>
-        x < 0 || y < 0 || x >= image.GetWidth() || y >= image.GetHeight() || image.GetPixel(x, y).A == 0;
-
-    // The wake: white foam flecks left on the water round the ride's waterline and behind it, drifting back and out,
-    // growing and fading in under a second
-    private static CpuParticles3D Wake()
-    {
-        var foam = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            VertexColorUseAsAlbedo = true,
-        };
-        var fade = new Gradient();
-        fade.SetColor(0, new Color(1, 1, 1, 0.9f));
-        fade.SetColor(1, new Color(1, 1, 1, 0));
-        var grow = new Curve();
-        grow.AddPoint(new Vector2(0, 0.6f));
-        grow.AddPoint(new Vector2(1, 1.8f));
-        return new CpuParticles3D
-        {
-            Mesh = new PlaneMesh { Size = new Vector2(3, 3), Material = foam }, Amount = 90, Lifetime = 0.9, LocalCoords = false,
-            EmissionShape = CpuParticles3D.EmissionShapeEnum.Box, EmissionBoxExtents = new Vector3(8, 0, 2),
-            Direction = new Vector3(0, 0, -1), Spread = 35, Flatness = 1, Gravity = Vector3.Zero, InitialVelocityMin = 6, InitialVelocityMax = 14,
-            ColorRamp = fade, ScaleAmountCurve = grow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
-    }
-
-    // Boost and turbo effects: when one fires, a ring of spray bursts out round the racer, bigger and bluer for the turbo;
-    // while the turbo runs, a trail of bright sparks streams behind and the racer flickers light blue
+    // A boost widens the view a little, the turbo more, easing in and out (Place); the racer's own effects are Riders.cs's
     private float _fovKick;
-    private CpuParticles3D? _burst, _trail;
-
-    private void Boosted()
-    {
-        if (_race is null || _boat is null) return;
-        _burst ??= Burst();
-        _trail ??= Trail();
-        var ship = _boat.Position;
-        _burst.Position = ship + Vector3.Up * 2;
-        if (_race.Fired)
-        {
-            GD.Print($"{(_race.Turbo ? "turbo" : "boost")} at frame {_frame}, {_race.Boosts} left");
-            _burst.Amount = _race.Turbo ? 120 : 50;
-            _burst.InitialVelocityMax = _race.Turbo ? 90 : 50;
-            _burst.Color = _race.Turbo ? new Color(0.55f, 0.9f, 1f) : Colors.White;
-            _burst.Restart();
-        }
-        var ahead = new Vec(0, 0, -256).RotateY(-_race.CameraDegrees);
-        var forward = new Vector3(ahead.X, 0, ahead.Z).Normalized();
-        _trail.Position = ship - forward * 8 + Vector3.Up * 4;
-        _trail.LookAt(_trail.Position - forward, Vector3.Up);
-        _trail.Emitting = _race.Turbo && _race.BoostFrames > 0;
-        if (_racer is not null)
-            _racer.Modulate = _trail.Emitting && _frame / 3 % 2 == 0 ? new Color(0.7f, 0.95f, 1f) : Colors.White;
-    }
-
-    private CpuParticles3D Burst()
-    {
-        var p = Foam(new PlaneMesh { Size = new Vector2(4, 4) });
-        p.OneShot = true;
-        p.Emitting = false;
-        p.Explosiveness = 1;
-        p.Lifetime = 0.6;
-        p.Direction = new Vector3(1, 0, 0);
-        p.Spread = 180;
-        p.Flatness = 1;
-        p.InitialVelocityMin = 25;
-        AddChild(p);
-        return p;
-    }
-
-    private CpuParticles3D Trail()
-    {
-        var p = Foam(new SphereMesh { Radius = 1.2f, Height = 2.4f, RadialSegments = 6, Rings = 3 });
-        p.Amount = 80;
-        p.Lifetime = 0.5;
-        p.Emitting = false;
-        p.Direction = new Vector3(0, 0.3f, -1);
-        p.Spread = 20;
-        p.InitialVelocityMin = 20;
-        p.InitialVelocityMax = 40;
-        p.Color = new Color(0.6f, 0.95f, 1f);
-        AddChild(p);
-        return p;
-    }
-
-    // Unshaded, fading flecks that stay where they're left, as the wake's
-    private static CpuParticles3D Foam(Mesh mesh)
-    {
-        mesh.SurfaceSetMaterial(0, new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            VertexColorUseAsAlbedo = true,
-        });
-        var fade = new Gradient();
-        fade.SetColor(0, new Color(1, 1, 1, 1));
-        fade.SetColor(1, new Color(1, 1, 1, 0));
-        return new CpuParticles3D
-        {
-            Mesh = mesh, LocalCoords = false, Gravity = Vector3.Zero, ColorRamp = fade,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
-    }
-
-    // Emerald's surf bobbing (UpdateBobbingEffect in field_effect_helpers.c): the ride and its rider move a pixel every 4
-    // frames, up to 4 pixels and back down, turning every 16 frames
-    private static int Bob(int frame)
-    {
-        int phase = frame % 32;
-        return phase <= 16 ? phase / 4 : 4 - (phase - 16) / 4;
-    }
 
     // A block of the course, in the course's own blocks
     private bool IsWater(int x, int y)
@@ -371,26 +231,30 @@ public partial class Race : Node3D
         {
             keys = _pilot.Keys(_race.Position, _race.CameraDegrees);
             // COURSE_BOOST_TEST=boost|turbo (development): the pilot is given boosts at frame 280 and fires one by tapping the
-            // engine three times, for stills of the effects (the pilot saves one at frame 300)
+            // engine three times, for stills of the effects (the pilot saves one at frame 300); button fires one boost with
+            // the boost button instead
             string test = OS.GetEnvironment("COURSE_BOOST_TEST");
             if (test != "" && _frame == 280)
                 for (int i = test == "turbo" ? 3 : 1; i > 0; i--) _race.AddBoost();
-            if (test != "" && _frame is >= 280 and <= 286) keys = (ushort)(_frame % 2 == 1 ? BoatRace.KeyA : 0);
+            if (test is "boost" or "turbo" && _frame is >= 280 and <= 286) keys = (ushort)(_frame % 2 == 1 ? BoatRace.KeyA : 0);
+            if (test == "button" && _frame == 284) keys |= BoatRace.KeyBoost;
         }
         else
         {
-            // Keyboard, or a controller: the left stick or the D-pad steers, A or the right trigger is the engine, B (X on
-            // the keyboard) brakes, Start starts again and Y changes the camera
+            // Keyboard, or a controller: the left stick or the D-pad steers, A is the engine, B (X on the keyboard) brakes,
+            // the right trigger (Space) fires a boost, Start starts again and Y changes the camera
             float stick = Input.GetJoyAxis(0, JoyAxis.LeftX);
             if (Input.IsKeyPressed(Key.Left) || Input.IsJoyButtonPressed(0, JoyButton.DpadLeft) || stick < -0.4f)
                 keys |= BoatRace.KeyLeft;
             if (Input.IsKeyPressed(Key.Right) || Input.IsJoyButtonPressed(0, JoyButton.DpadRight) || stick > 0.4f)
                 keys |= BoatRace.KeyRight;
-            if (Input.IsKeyPressed(Key.Z) || Input.IsKeyPressed(Key.Up) || Input.IsJoyButtonPressed(0, JoyButton.A)
-                || Input.GetJoyAxis(0, JoyAxis.TriggerRight) > 0.3f)
+            if (Input.IsKeyPressed(Key.Z) || Input.IsKeyPressed(Key.Up) || Input.IsJoyButtonPressed(0, JoyButton.A))
                 keys |= BoatRace.KeyA;
+            if (Input.IsKeyPressed(Key.Space) || Input.GetJoyAxis(0, JoyAxis.TriggerRight) > 0.3f)
+                keys |= BoatRace.KeyBoost;
             if (Input.IsKeyPressed(Key.X) || Input.IsJoyButtonPressed(0, JoyButton.B))
                 keys |= BoatRace.KeyB;
+            keys |= ItemKeys();
             bool camera = Input.IsJoyButtonPressed(0, JoyButton.Y);
             if (camera && !_cameraHeld) CameraMode = CameraMode % 4 + 1;
             _cameraHeld = camera;
@@ -398,6 +262,7 @@ public partial class Race : Node3D
             {
                 ShowRings();
                 _race.Reset(StartX * 8 + 4, StartY * 8 + 4, StartDegrees);
+                RestartItems();
                 _start = _frame;
                 _restarted = true;
                 if (!_enterHeld) Record();
@@ -412,6 +277,7 @@ public partial class Race : Node3D
         if (_pilot == null) _race.FramesLeft = Math.Max(_race.FramesLeft, 2);
         _bumped = false;
         _race.Step(keys);
+        StepItems(keys);
         _frame++;
         // Say where the boat bumps, a second apart at most, so a stuck boat shows in the log
         if (_bumped && _frame - _lastBump > 60)
@@ -430,9 +296,13 @@ public partial class Race : Node3D
             var at = World(_race.Ship);
             _record.WriteLine(FormattableString.Invariant($"{_frame - _start},{at.X:F1},{at.Z:F1},{_race.CameraDegrees}"));
         }
-        // One racer in this test, so always first of one; the clock counts from the start (or the last restart)
-        _hud.Show((_frame - _start) / 60.0, 1, 1, World(_race.Ship));
+        // The place among the stand-ins (first of one without them); the clock counts from the start (or the last restart)
+        var (place, racers) = Standing();
+        _hud.Show((_frame - _start) / 60.0, place, racers, World(_race.Ship));
         _hud.Boosts = _race.Boosts;
+        _hud.Balls = _me?.Balls ?? 0;
+        _hud.Dives = _me?.Dives ?? 0;
+        ItemShots();
     }
 
     private RaceHud? _hud;
@@ -481,15 +351,10 @@ public partial class Race : Node3D
         // A boost widens the view a little, the turbo more, easing in and out
         _fovKick = Mathf.Lerp(_fovKick, _race.BoostFrames > 0 ? (_race.Turbo ? 16f : 7f) : 0f, 0.12f);
         _cam.Fov += _fovKick;
-        Boosted();
-        if (_racer is not null)
+        if (_race.Fired) GD.Print($"{(_race.Turbo ? "turbo" : "boost")} at frame {_frame}, {_race.Boosts} left");
+        if (_look is not null)
         {
-            _racer.Position = ship + Vector3.Up * (0.5f + Bob(_frame) * RacerScale);
-            if (_wake is not null)
-            {
-                _wake.Position = ship - forward * 2 + Vector3.Up * 0.6f;
-                _wake.LookAt(_wake.Position - forward, Vector3.Up);
-            }
+            _look.Place(ship, forward, _frame, PlayerState());
         }
         else
         {
@@ -503,7 +368,9 @@ public partial class Race : Node3D
             _restarted = false;
             _cam.ResetPhysicsInterpolation();
             _boat.ResetPhysicsInterpolation();
+            _look?.Reset();
         }
+        PlaceItems();
     }
 
     /// <summary>Where the pilot saves stills (frames 60, 300, 560 and 820); empty for none.</summary>

@@ -26,10 +26,9 @@ public partial class RoyaleView : Node3D
     private byte[] _water = [];
     private int _gx, _gy, _gw, _gh, _frame;
     private Camera3D? _cam;
-    private readonly List<Sprite3D> _riders = [];
-    private readonly List<CpuParticles3D> _wakes = [];
+    private readonly List<RiderLook> _riders = [];
     private readonly List<Node3D> _pickups = [];
-    private readonly List<Sprite3D> _thrown = [];
+    private ThrownBallLooks? _thrown;
     private MeshInstance3D? _edge;
     private ColorRect? _outside;
     private RoyaleHud? _hud;
@@ -70,18 +69,11 @@ public partial class RoyaleView : Node3D
         GD.Print($"battle royale: {riders} riders, seed {seed}, circle at block ({(int)_round.Circle.X >> 3}, {(int)_round.Circle.Y >> 3})");
         for (int i = 0; i < riders; i++) _pilots.Add(i == 0 && !pilot ? null : new RoyalePilot(seed + i + 1));
 
-        var racer = Image.LoadFromFile(folder.PathJoin("racer.png"));
-        for (int i = 0; i < riders; i++)
-        {
-            var sprite = RoyaleModels.Picture((Image)racer.Duplicate(), true);
-            AddChild(sprite);
-            _riders.Add(sprite);
-            var wake = RoyaleModels.Wake();
-            AddChild(wake);
-            _wakes.Add(wake);
-        }
+        var looks = RiderPictures.Load(Image.LoadFromFile(folder.PathJoin("racer.png")), pictures, null);
+        for (int i = 0; i < riders; i++) _riders.Add(new RiderLook(this, looks));
         var ball = Image.LoadFromFile(pictures.PathJoin("ball.png"));
         _ballTexture = ImageTexture.CreateFromImage(ball);
+        _thrown = new ThrownBallLooks(this, _ballTexture);
         _electrode = Image.LoadFromFile(pictures.PathJoin("electrode.png"));
         foreach (var pickup in _round.Pickups)
         {
@@ -190,21 +182,13 @@ public partial class RoyaleView : Node3D
     {
         foreach (var (i, r) in round.Riders.Index())
         {
-            var sprite = _riders[i];
-            var at = World(r.Boat.Ship);
-            sprite.Visible = !r.IsOut;
-            // Under the water while diving: sunk and faded; a hit flashes red for a moment
-            float sink = r.IsDiving ? 6 : 0;
-            sprite.Position = at + Vector3.Up * (0.5f + RoyaleModels.Bob(_frame + i * 5) * RoyaleModels.RacerScale - sink);
-            // A diver is drawn see-through, so it can't use the alpha cut that keeps the other riders' edges sharp
-            sprite.AlphaCut = r.IsDiving ? SpriteBase3D.AlphaCutMode.Disabled : SpriteBase3D.AlphaCutMode.Discard;
-            sprite.Modulate = r.IsDiving ? new Color(0.6f, 0.75f, 1f, 0.45f)
-                : r.HitFrames < 12 && r.HitFrames % 6 < 3 ? new Color(1f, 0.45f, 0.45f) : Colors.White;
+            // Diving shows the game's diver picture under the water; a hit flashes red for a moment; boosts show as the
+            // race's do
             var (fx, fy) = Royale.Forward(r.Boat);
-            var forward = new Vector3(fx, 0, fy);
-            _wakes[i].Emitting = !r.IsOut;
-            _wakes[i].Position = at - forward * 2 + Vector3.Up * 0.6f;
-            _wakes[i].LookAt(_wakes[i].Position - forward, Vector3.Up);
+            Color? hit = r.HitFrames < 12 && r.HitFrames % 6 < 3 ? new Color(1f, 0.45f, 0.45f) : null;
+            var b = r.Boat;
+            _riders[i].Place(World(b.Ship), new Vector3(fx, 0, fy), _frame + i * 5,
+                new RiderState(!r.IsOut, r.IsDiving, b.SpinFrames, b.SafeFrames, b.Hits, false, b.Fired, b.Turbo, b.BoostFrames, hit));
         }
     }
 
@@ -213,30 +197,14 @@ public partial class RoyaleView : Node3D
         foreach (var (i, (node, pickup)) in _pickups.Zip(round.Pickups).Index())
         {
             node.Visible = !pickup.Taken;
-            node.Position = World(pickup.X, pickup.Y) + Vector3.Up * RoyaleModels.Bob(_frame + i * 7);
+            node.Position = World(pickup.X, pickup.Y) + Vector3.Up * RiderLook.Bob(_frame + i * 7);
         }
     }
 
     private void PlaceThrown(Royale round)
     {
         // Thrown balls, spinning through the ball's three frames
-        while (_thrown.Count < round.Balls.Count)
-        {
-            var s = new Sprite3D
-            {
-                Texture = _ballTexture, Hframes = 1, Vframes = 3, PixelSize = 1f, TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Shaded = false, AlphaCut = SpriteBase3D.AlphaCutMode.Discard,
-            };
-            AddChild(s);
-            _thrown.Add(s);
-        }
-        foreach (var sprite in _thrown) sprite.Visible = false;
-        foreach (var (sprite, b) in _thrown.Zip(round.Balls))
-        {
-            sprite.Visible = true;
-            sprite.Position = World(b.X, b.Y) + Vector3.Up * 10;
-            sprite.Frame = b.Frames / 4 % 3;
-        }
+        _thrown?.Place(round.Balls.Select(b => (World(b.X, b.Y) + Vector3.Up * 10, b.Frames)));
         // Thrown Electrode, flying or floating where it landed
         while (_thrownElectrodes.Count < round.Electrodes.Count)
         {
@@ -249,7 +217,7 @@ public partial class RoyaleView : Node3D
         {
             node.Visible = true;
             // In flight it arcs up and down again
-            float arc = e.Flying ? MathF.Sin(MathF.PI * e.Frames / round.Settings.ElectrodeFlightFrames) * 24 : RoyaleModels.Bob(_frame + i * 3);
+            float arc = e.Flying ? MathF.Sin(MathF.PI * e.Frames / round.Settings.ElectrodeFlightFrames) * 24 : RiderLook.Bob(_frame + i * 3);
             node.Position = World(e.X, e.Y) + Vector3.Up * arc;
             node.GetChild<Node3D>(1).Visible = !e.Flying;
         }
@@ -277,7 +245,7 @@ public partial class RoyaleView : Node3D
         {
             _restarted = false;
             cam.ResetPhysicsInterpolation();
-            foreach (var r in _riders) r.ResetPhysicsInterpolation();
+            foreach (var r in _riders) r.Reset();
         }
 
     }
