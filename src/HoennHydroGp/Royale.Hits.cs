@@ -51,7 +51,7 @@ internal sealed partial class Royale
 
     private void Rammed(RoyaleRider rammer, RoyaleRider hit, float nx, float ny)
     {
-        Nudge(hit, nx * 3.5f, ny * 3.5f);
+        Nudge(hit, nx * Settings.RamShove, ny * Settings.RamShove);
         Hit(hit, rammer.Id, Settings.RamDamage);
         rammer.RammingFrames = 0;
         Events.Add($"rider {rammer.Id} rams rider {hit.Id}");
@@ -69,12 +69,17 @@ internal sealed partial class Royale
     }
 
     // Dives, Poké Balls and boosts are the shared items' to take; Electrode is the battle royale's own
-    private void PickUp() => _items.PickUp(_riders, (r, p) =>
+    // A pickup taken starts its wait to come back (Restock)
+    private void PickUp()
     {
-        if (p.Kind != PickupKind.Electrode || r.Electrodes >= Settings.ElectrodesHeld) return false;
-        r.Electrodes++;
-        return true;
-    });
+        var taken = _items.PickUp(_riders, (r, p) =>
+        {
+            if (p.Kind != PickupKind.Electrode || r.Electrodes >= Settings.ElectrodesHeld) return false;
+            r.Electrodes++;
+            return true;
+        });
+        foreach (var (_, p) in taken) p.Age = 0;
+    }
 
     // A thrown Electrode flies straight on until its flight ends or it reaches land, then floats where it stopped. The first
     // other rider it hits, or who runs into it, is slowed, shocked and bounced off, and it's used up. It never hits its

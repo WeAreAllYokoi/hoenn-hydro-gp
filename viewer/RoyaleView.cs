@@ -5,9 +5,9 @@
 // ROYALE_PICTURES: the folder royale_pictures.py wrote (Electrode, the Poké Ball, the HUD's letters). ROYALE_RIDERS: riders in
 // the round (16). ROYALE_SEED: the round's random seed. ROYALE_PACE: runs the circle that many times faster, for quick tests.
 // ROYALE_STOCK: every rider starts holding the most dives, Poké Balls and Electrode they can carry, and 2 boosts, for quick tests.
-// ROYALE_SHOTS: a folder to save a picture of each state the player's rider reaches (the start, outside the circle, diving,
-// a Poké Ball on its way, a hit, out, Electrode thrown, a boost picked up, the round over), then the window closes when the
-// round ends.
+// ROYALE_SHOTS: a folder to save a picture of each state the player's rider reaches (the countdown, GO!, the start, outside
+// the circle, diving, a Poké Ball on its way, a hit, out, Electrode thrown, a boost picked up, a ram, the round over), then
+// the window closes when the round ends. ROYALE_PADLOG: prints the controllers found and each button pressed.
 using EmeraldExpansion.Mods.WaterRace;
 using Godot;
 
@@ -35,6 +35,8 @@ public partial class RoyaleView : Node3D
     private Texture2D _ballTexture = new ImageTexture();
     private Image _electrode = new();
     private readonly List<Node3D> _thrownElectrodes = [];
+    private readonly List<CpuParticles3D> _sprays = [];
+    private float _ramKick;
     private string _shots = "";
     private readonly HashSet<string> _taken = [];
     private int _chase;
@@ -68,6 +70,8 @@ public partial class RoyaleView : Node3D
         _round = new Royale((x, y) => !IsWater(x >> 3, y >> 3), settings, seed);
         _round.Start(riders, ArenaArea);
         GD.Print($"battle royale: {riders} riders, seed {seed}, circle at block ({(int)_round.Circle.X >> 3}, {(int)_round.Circle.Y >> 3})");
+        if (OS.GetEnvironment("ROYALE_PADLOG") != "")
+            foreach (int pad in Input.GetConnectedJoypads()) GD.Print($"controller {pad}: {Input.GetJoyName(pad)} ({Input.GetJoyGuid(pad)})");
         for (int i = 0; i < riders; i++) _pilots.Add(i == 0 && !pilot ? null : new RoyalePilot(seed + i + 1));
 
         var looks = RiderPictures.Load(Image.LoadFromFile(folder.PathJoin("racer.png")), pictures, null);
@@ -82,7 +86,7 @@ public partial class RoyaleView : Node3D
             {
                 PickupKind.Dive => RoyaleModels.DiveBubble(),
                 PickupKind.Ball => RoyaleModels.BallPickup(_ballTexture),
-                PickupKind.Electrode => RoyaleModels.ElectrodePickup(_electrode),
+                PickupKind.Electrode => RoyaleModels.ElectrodeInBubble(_electrode),
                 _ => RoyaleModels.BoostPickup(),
             };
             node.Position = World(pickup.X, pickup.Y);
@@ -105,6 +109,13 @@ public partial class RoyaleView : Node3D
         _hud.Load(pictures, new Rect2(c.X - r * 4 / 3, c.Z - r, r * 8 / 3, r * 2));
         _restarted = true;
         Place();
+    }
+
+    // ROYALE_PADLOG: prints each controller button as it's pressed, to check a pad's buttons reach the test
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventJoypadButton { Pressed: true } b && OS.GetEnvironment("ROYALE_PADLOG") != "")
+            GD.Print($"controller {b.Device}: button {b.ButtonIndex} ({(int)b.ButtonIndex})");
     }
 
     private bool IsWater(int x, int y)
@@ -135,23 +146,47 @@ public partial class RoyaleView : Node3D
     }
 
     // Keyboard, or a controller by position: the left stick or the D-pad steers; the bottom face button (B on a
-    // Nintendo-layout pad), Z, Up or the right trigger is the engine; the right face button (A on a Nintendo-layout pad)
-    // or X brakes; the top face button (X on a Nintendo-layout pad) or C rams; L or A dives; R or S throws a Poké Ball; the
-    // left face button (Y on a Nintendo-layout pad) or D throws Electrode.
+    // Nintendo-layout pad), Z or Up is the engine; the right trigger (ZR) or Space fires a boost; the right face button (A on
+    // a Nintendo-layout pad) or X brakes; the left face button (Y on a Nintendo-layout pad) or C rams; L or A dives; R or S
+    // throws a Poké Ball; the top face button (X on a Nintendo-layout pad) or D throws Electrode.
     private static ushort PlayerKeys()
     {
         ushort keys = 0;
-        float stick = Input.GetJoyAxis(0, JoyAxis.LeftX);
-        if (Input.IsKeyPressed(Key.Left) || Input.IsJoyButtonPressed(0, JoyButton.DpadLeft) || stick < -0.4f) keys |= BoatRace.KeyLeft;
-        if (Input.IsKeyPressed(Key.Right) || Input.IsJoyButtonPressed(0, JoyButton.DpadRight) || stick > 0.4f) keys |= BoatRace.KeyRight;
-        if (Input.IsKeyPressed(Key.Z) || Input.IsKeyPressed(Key.Up) || Input.IsJoyButtonPressed(0, JoyButton.A)
-            || Input.GetJoyAxis(0, JoyAxis.TriggerRight) > 0.3f)
-            keys |= BoatRace.KeyA;
-        if (Input.IsKeyPressed(Key.X) || Input.IsJoyButtonPressed(0, JoyButton.B)) keys |= BoatRace.KeyB;
-        if (Input.IsKeyPressed(Key.C) || Input.IsJoyButtonPressed(0, JoyButton.Y)) keys |= Royale.KeyRam;
-        if (Input.IsKeyPressed(Key.A) || Input.IsJoyButtonPressed(0, JoyButton.LeftShoulder)) keys |= Royale.KeyDive;
-        if (Input.IsKeyPressed(Key.S) || Input.IsJoyButtonPressed(0, JoyButton.RightShoulder)) keys |= Royale.KeyThrow;
-        if (Input.IsKeyPressed(Key.D) || Input.IsJoyButtonPressed(0, JoyButton.X)) keys |= Royale.KeyElectrode;
+        // Every pad counts: Windows can list one controller more than once (XInput and HID), and the first isn't always it
+        foreach (int pad in Input.GetConnectedJoypads()) keys |= PadKeys(pad);
+        return (ushort)(keys | KeyboardKeys());
+    }
+
+    private static ushort KeyboardKeys()
+    {
+        ushort keys = 0;
+        if (Input.IsKeyPressed(Key.Left)) keys |= BoatRace.KeyLeft;
+        if (Input.IsKeyPressed(Key.Right)) keys |= BoatRace.KeyRight;
+        if (Input.IsKeyPressed(Key.Z) || Input.IsKeyPressed(Key.Up)) keys |= BoatRace.KeyA;
+        if (Input.IsKeyPressed(Key.Space)) keys |= BoatRace.KeyBoost;
+        if (Input.IsKeyPressed(Key.X)) keys |= BoatRace.KeyB;
+        if (Input.IsKeyPressed(Key.C)) keys |= Royale.KeyRam;
+        if (Input.IsKeyPressed(Key.A)) keys |= Royale.KeyDive;
+        if (Input.IsKeyPressed(Key.S)) keys |= Royale.KeyThrow;
+        if (Input.IsKeyPressed(Key.D)) keys |= Royale.KeyElectrode;
+        return keys;
+    }
+
+    private static bool AnyPad(JoyButton button) => Input.GetConnectedJoypads().Any(pad => Input.IsJoyButtonPressed(pad, button));
+
+    private static ushort PadKeys(int pad)
+    {
+        ushort keys = 0;
+        float stick = Input.GetJoyAxis(pad, JoyAxis.LeftX);
+        if (Input.IsJoyButtonPressed(pad, JoyButton.DpadLeft) || stick < -0.4f) keys |= BoatRace.KeyLeft;
+        if (Input.IsJoyButtonPressed(pad, JoyButton.DpadRight) || stick > 0.4f) keys |= BoatRace.KeyRight;
+        if (Input.IsJoyButtonPressed(pad, JoyButton.A)) keys |= BoatRace.KeyA;
+        if (Input.GetJoyAxis(pad, JoyAxis.TriggerRight) > 0.3f) keys |= BoatRace.KeyBoost;
+        if (Input.IsJoyButtonPressed(pad, JoyButton.B)) keys |= BoatRace.KeyB;
+        if (Input.IsJoyButtonPressed(pad, JoyButton.X)) keys |= Royale.KeyRam;
+        if (Input.IsJoyButtonPressed(pad, JoyButton.LeftShoulder)) keys |= Royale.KeyDive;
+        if (Input.IsJoyButtonPressed(pad, JoyButton.RightShoulder)) keys |= Royale.KeyThrow;
+        if (Input.IsJoyButtonPressed(pad, JoyButton.Y)) keys |= Royale.KeyElectrode;
         return keys;
     }
 
@@ -161,15 +196,15 @@ public partial class RoyaleView : Node3D
     private bool Controls()
     {
         if (_round is null) return false;
-        bool camera = Input.IsKeyPressed(Key.V) || Input.IsJoyButtonPressed(0, JoyButton.Back);
+        bool camera = Input.IsKeyPressed(Key.V) || AnyPad(JoyButton.Back);
         if (camera && !_cameraHeld) _chase = 1 - _chase;
         _cameraHeld = camera;
         // Leave is the bottom face button, which is also the engine: a rider knocked out with it held doesn't leave. It
         // counts only when pressed again after being let go, a second or more after going out.
         bool isOut = _round.Riders[0].IsOut;
         _outFrames = isOut ? _outFrames + 1 : 0;
-        bool leave = isOut && Input.IsJoyButtonPressed(0, JoyButton.A);
-        bool restart = Input.IsKeyPressed(Key.Enter) || Input.IsJoyButtonPressed(0, JoyButton.Start) || (leave && _leaveReady);
+        bool leave = isOut && AnyPad(JoyButton.A);
+        bool restart = Input.IsKeyPressed(Key.Enter) || AnyPad(JoyButton.Start) || (leave && _leaveReady);
         _leaveReady = isOut && (_leaveReady || (!leave && _outFrames >= 60));
         bool restarting = restart && !_restartHeld && _shots == "";
         _restartHeld = restart;
@@ -198,6 +233,15 @@ public partial class RoyaleView : Node3D
             var b = r.Boat;
             _riders[i].Place(World(b.Ship), new Vector3(fx, 0, fy), _frame + i * 5,
                 new RiderState(!r.IsOut, r.IsDiving, b.SpinFrames, b.SafeFrames, b.Hits, false, b.Fired, b.Turbo, b.BoostFrames, hit));
+            // A ram throws up spray for as long as it lasts
+            while (_sprays.Count <= i)
+            {
+                var spray = RoyaleModels.RamSpray();
+                AddChild(spray);
+                _sprays.Add(spray);
+            }
+            _sprays[i].Position = World(b.Ship) + Vector3.Up * 2;
+            _sprays[i].Emitting = r.IsRamming && !r.IsOut;
         }
     }
 
@@ -217,7 +261,7 @@ public partial class RoyaleView : Node3D
         // Thrown Electrode, flying or floating where it landed
         while (_thrownElectrodes.Count < round.Electrodes.Count)
         {
-            var node = RoyaleModels.ElectrodePickup(_electrode);
+            var node = RoyaleModels.ElectrodeTrap(_electrode);
             AddChild(node);
             _thrownElectrodes.Add(node);
         }
@@ -229,6 +273,7 @@ public partial class RoyaleView : Node3D
             float arc = e.Flying ? MathF.Sin(MathF.PI * e.Frames / round.Settings.ElectrodeFlightFrames) * 24 : RiderLook.Bob(_frame + i * 3);
             node.Position = World(e.X, e.Y) + Vector3.Up * arc;
             node.GetChild<Node3D>(1).Visible = !e.Flying;
+            node.GetChild<Node3D>(2).Visible = !e.Flying;
         }
     }
 
@@ -247,7 +292,9 @@ public partial class RoyaleView : Node3D
         var heading = new Vector3(hx, 0, hy);
         var ship = World(follow.Boat.Ship);
         var (back, down, ahead, fov) = Chase[_chase];
-        cam.Fov = fov;
+        // The view widens a little while the rider followed rams, as for the race's boost
+        _ramKick = Mathf.Lerp(_ramKick, follow.IsRamming ? 9f : 0f, 0.2f);
+        cam.Fov = fov + _ramKick;
         cam.Position = ship - heading * back + Vector3.Up * back * Mathf.Tan(Mathf.DegToRad(down));
         cam.LookAt(ship + heading * ahead, Vector3.Up);
         if (_restarted)
@@ -267,8 +314,13 @@ public partial class RoyaleView : Node3D
         hud.Show(new RoyaleHudState(me.Health / round.Settings.Health, round.FramesToMove, round.RidersLeft, round.Riders.Count,
             me.Dives, me.Balls, me.Electrodes, me.Boat.Boosts, me.Place, Flat(World(me.Boat.Ship)), others,
             (Flat(World(round.Circle.X, round.Circle.Y)), round.Circle.Radius * UnitScale),
-            (Flat(World(round.NextCircle.X, round.NextCircle.Y)), round.NextCircle.Radius * UnitScale)));
+            (Flat(World(round.NextCircle.X, round.NextCircle.Y)), round.NextCircle.Radius * UnitScale), Countdown(round)));
     }
+
+    // 3, 2 and 1 for a second each, then GO! for the round's first second
+    private static string Countdown(Royale round) =>
+        round.Countdown > 0 ? ((round.Countdown + 59) / 60).ToString(System.Globalization.CultureInfo.InvariantCulture)
+        : round.Frame < 60 ? "GO!" : "";
 
     private static Vector2 Flat(Vector3 v) => new(v.X, v.Z);
 
@@ -284,7 +336,10 @@ public partial class RoyaleView : Node3D
     {
         if (_shots == "" || _round is null) return;
         var me = _round.Riders[0];
-        if (_frame == 180) Shot("1-start");
+        if (_round.Countdown == 100) Shot("0-countdown");
+        if (_round.Frame == 20) Shot("0-go");
+        if (_round.Frame == 120) Shot("1-start");
+        if (me.RammingFrames == _round.Settings.RamFrames - 8) Shot("10-ram");
         if (me.IsDiving && me.DivingFrames < _round.Settings.DiveFrames - 10) Shot("3-diving");
         if (!me.IsOut && _round.IsOutside(me) && me.Health < _round.Settings.Health * 0.6f) Shot("2-outside");
         if (_round.Balls.Any(b => b.Frames == 20 && (b.Thrower == 0 || b.Target == 0))) Shot("4-ball");

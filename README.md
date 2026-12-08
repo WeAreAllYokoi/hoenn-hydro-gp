@@ -80,18 +80,22 @@ python viewer/royale_pictures.py <pokeemerald-expansion> <pictures folder>
 ROYALE_PICTURES=<pictures folder> COURSE_RACE=royale godot --path viewer -- <output folder> src/CourseBuilder/course-maps.json <pictures folder> none
 ```
 
-Steering, the engine, the brake and the boosts work as in the race. On a controller, by position: the top face button
-rams, L dives under for a moment (bumps, rams and Electrode pass over, no one can aim at the rider, and a Poké Ball that
-reaches them misses), R throws a Poké Ball at a rider in clear view ahead, which homes in, and the left face button
-throws Electrode, which flies a short way and then floats as a trap. On the keyboard: C rams, A dives, S throws a Poké
-Ball and D throws Electrode. Dives, Poké Balls, Electrode and boosts are picked up on the sea. Enter or Start starts a
-new round, and V or Select changes the camera.
+A round starts with a countdown, the riders waiting in the middle of the circle facing out. Steering, the engine, the
+brake and the boosts work as in the race. On a controller, by position: the left face button rams, a charge past top
+speed that turns into the nearest rider ahead in clear view, L dives under for a moment (bumps, rams and Electrode pass
+over, no one can aim at the rider, and a Poké Ball that reaches them misses), R throws a Poké Ball at a rider in clear
+view ahead, which homes in, the top face button throws Electrode, which flies a short way and then floats as a trap, and
+the right trigger fires a boost. On the keyboard: C rams, A dives, S throws a Poké Ball, D throws Electrode and Space
+boosts. Every controller Windows lists is read. Dives, Poké Balls, Electrode and boosts float on the sea for a short
+time, then go, and come back elsewhere inside the circle. Enter or Start starts a new round, and V or Select changes the
+camera.
 
 The other riders are stand-ins (`RoyalePilot`). `COURSE_RACE=royale-pilot` lets one drive the player's rider too.
 `ROYALE_RIDERS` sets the riders in a round (16), `ROYALE_SEED` the round's random seed, `ROYALE_PACE` runs the circle
-that many times faster, `ROYALE_STOCK` starts every rider holding dives, Poké Balls, Electrode and two boosts, and
+that many times faster, `ROYALE_STOCK` starts every rider holding dives, Poké Balls, Electrode and two boosts,
 `ROYALE_SHOTS=<folder>` saves a picture of each state the player's rider reaches, then closes the window when the round
-ends. The round's rules are in `src/HoennHydroGp/Royale.cs`; its health, damage, timings, pickups and circle stages are in
+ends, and `ROYALE_PADLOG` prints the controllers found and each button pressed. The round's rules are in
+`src/HoennHydroGp/Royale.cs`; its health, damage, timings, pickups and circle stages are in
 `src/HoennHydroGp/RoyaleParts.cs` (`RoyaleSettings`).
 
 ## Credits

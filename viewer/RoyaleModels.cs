@@ -1,5 +1,5 @@
-// The battle royale test's 3D pieces: Electrode's picture, foam rings, the pickups and the circle's edge. The riders are
-// drawn as the race draws its racers (Riders.cs).
+// The battle royale test's 3D pieces: Electrode's picture, foam rings, the pickups, Electrode floating as a trap, a ram's
+// spray and the circle's edge. The riders are drawn as the race draws its racers (Riders.cs).
 using Godot;
 
 internal static class RoyaleModels
@@ -67,6 +67,62 @@ internal static class RoyaleModels
         root.AddChild(e);
         root.AddChild(Foam(Vector3.Zero, 14));
         return root;
+    }
+
+    // Electrode to pick up: inside a see-through bubble, as the dives are, so it isn't taken for a trap
+    internal static Node3D ElectrodeInBubble(Image electrode)
+    {
+        var root = ElectrodePickup(electrode);
+        var mat = new StandardMaterial3D
+        {
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0.85f, 0.9f, 1f, 0.35f),
+            Roughness = 0.1f, Metallic = 0.2f, RimEnabled = true, Rim = 0.8f,
+        };
+        root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 14, Height = 28, Material = mat }, Position = Vector3.Up * 11 });
+        return root;
+    }
+
+    // A thrown Electrode: a red ring of foam (child 1) and yellow sparks (child 2), both hidden while it flies
+    internal static Node3D ElectrodeTrap(Image electrode)
+    {
+        var root = new Node3D();
+        var e = Picture((Image)electrode.Duplicate());
+        e.Position = Vector3.Up * 0.5f;
+        root.AddChild(e);
+        var ring = Foam(Vector3.Zero, 15);
+        var mat = (StandardMaterial3D)((TorusMesh)ring.Mesh).Material;
+        mat.AlbedoColor = new Color(0.95f, 0.2f, 0.15f, 0.95f);
+        ring.Mesh = new TorusMesh { InnerRadius = 12.2f, OuterRadius = 15, Rings = 32, RingSegments = 4, Material = mat };
+        root.AddChild(ring);
+        var spark = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1f, 0.95f, 0.3f) };
+        root.AddChild(new CpuParticles3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(1.6f, 1.6f, 1.6f), Material = spark }, Amount = 24, Lifetime = 0.25,
+            EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere, EmissionSphereRadius = 13, Gravity = Vector3.Zero,
+            InitialVelocityMin = 10, InitialVelocityMax = 25, Direction = Vector3.Up, Spread = 180, Position = Vector3.Up * 11,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        return root;
+    }
+
+    // A ram's spray: white spray thrown up and out round the rider for as long as the ram lasts, left behind in the water
+    internal static CpuParticles3D RamSpray()
+    {
+        var mat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            VertexColorUseAsAlbedo = true, BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+        };
+        var fade = new Gradient();
+        fade.SetColor(0, new Color(1, 1, 1, 0.9f));
+        fade.SetColor(1, new Color(1, 1, 1, 0));
+        return new CpuParticles3D
+        {
+            Mesh = new QuadMesh { Size = new Vector2(4, 4), Material = mat }, Amount = 220, Lifetime = 0.55, Emitting = false,
+            LocalCoords = false, EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere, EmissionSphereRadius = 9,
+            Direction = Vector3.Up, Spread = 70, Gravity = new Vector3(0, -90, 0), InitialVelocityMin = 25, InitialVelocityMax = 50,
+            ColorRamp = fade, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
     }
 
     // A boost to pick up: the race HUD's boost arrow, lit, with its dark outline, upright on the water and turned to face

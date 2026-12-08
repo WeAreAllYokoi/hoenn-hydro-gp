@@ -24,6 +24,9 @@ internal sealed record RoyaleSettings
         new(WaitFrames: 15 * 60, MoveFrames: 10 * 60, Radius: 0, DamagePerSecond: 25),
     ];
 
+    /// <summary>The countdown before a round starts: 3, 2, 1, a second each.</summary>
+    public int CountdownFrames { get; init; } = 3 * 60;
+
     /// <summary>The first circle's radius (70 blocks).</summary>
     public int StartRadius { get; init; } = 560;
 
@@ -36,20 +39,28 @@ internal sealed record RoyaleSettings
     public int EliminationHealth { get; init; } = 25;
     public int EliminationWindowFrames { get; init; } = 5 * 60;
 
-    public int DivePickups { get; init; } = 24;
+    public int DivePickups { get; init; } = 10;
     public int DivesHeld { get; init; } = 2;
     public int DiveFrames { get; init; } = 60;
-    public int BallPickups { get; init; } = 24;
+    public int BallPickups { get; init; } = 16;
     public int BallsHeld { get; init; } = 3;
-    public int ElectrodePickups { get; init; } = 12;
+    public int ElectrodePickups { get; init; } = 3;
     public int ElectrodesHeld { get; init; } = 1;
 
     /// <summary>A thrown Electrode flies this fast (pixels a frame) for this long, then floats where it lands.</summary>
     public float ElectrodeSpeed { get; init; } = 3f;
     public int ElectrodeFlightFrames { get; init; } = 40;
 
+    /// <summary>A pickup shows for this long, then goes; gone (taken or timed out), it comes back this long after, somewhere
+    /// inside the circle.</summary>
+    public int PickupShowFrames { get; init; } = 18 * 60;
+    public int PickupReturnFrames { get; init; } = 10 * 60;
+
+    /// <summary>No pickup comes back once the circle's radius is under this (the last stage closes to nothing).</summary>
+    public int PickupMinRadius { get; init; } = 24;
+
     /// <summary>Boosts, picked up on the sea; a rider holds up to BoatRace.MaxBoosts and fires them as the race does.</summary>
-    public int BoostPickups { get; init; } = 16;
+    public int BoostPickups { get; init; } = 8;
 
     /// <summary>Dives, Poké Balls, Electrode and boosts each rider holds at the start (none: all are picked up on the sea).</summary>
     public int StartDives { get; init; }
@@ -57,9 +68,16 @@ internal sealed record RoyaleSettings
     public int StartElectrodes { get; init; }
     public int StartBoosts { get; init; }
 
-    /// <summary>A ram: a burst forward for a third of a second, then a wait before the next.</summary>
-    public int RamFrames { get; init; } = 20;
+    /// <summary>
+    /// A ram: a charge for 0.4 seconds at RamSpeed pixels a frame (riders top out at 1.5), turning up to RamTurn degrees a
+    /// frame towards the rider rammed at, then a wait before the next. A ram that hits shoves the rider RamShove pixels a
+    /// frame.
+    /// </summary>
+    public int RamFrames { get; init; } = 24;
     public int RamCooldownFrames { get; init; } = 90;
+    public float RamSpeed { get; init; } = 3.5f;
+    public int RamTurn { get; init; } = 6;
+    public float RamShove { get; init; } = 5f;
 
     /// <summary>Electrode slows a rider for this long, keeping this much of their speed each frame, out of 256.</summary>
     public int SlowFrames { get; init; } = 90;
@@ -82,6 +100,9 @@ internal sealed class RoyaleRider(int id, BoatRace boat) : ItemRider(id, boat)
     public float Health;
     public int Electrodes;
     public int RammingFrames, RamCooldown, SlowFrames;
+
+    /// <summary>The rider this rider's ram turns towards, or -1.</summary>
+    public int RamTarget = -1;
 
     /// <summary>Frames since a hit last showed (for a flash), or a large number.</summary>
     public int HitFrames = 1000;

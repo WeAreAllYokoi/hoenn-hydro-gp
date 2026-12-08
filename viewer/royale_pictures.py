@@ -21,7 +21,7 @@ from pathlib import Path
 
 from PIL import Image
 
-LETTERS = "0123456789:/ dhnrstHPBLeav"
+LETTERS = "0123456789:/ dhnrstHPBLeavGO!"
 
 
 def palette(path: Path) -> list[tuple[int, int, int]]:

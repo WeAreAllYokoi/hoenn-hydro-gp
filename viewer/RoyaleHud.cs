@@ -1,7 +1,8 @@
 // The battle royale's HUD in the viewer test, in the race HUD's style: no windows, straight over the picture, on the GBA's
 // 240x160 grid enlarged to the window, in Emerald's own font. Health top left, the map top right with the circle now and the
 // next one, the time until the circle moves under the map, riders left bottom left with the boosts held over them as the
-// race shows them and Electrode held over those, Poké Balls and dives held bottom right.
+// race shows them and Electrode held over those, Poké Balls and dives held bottom right. Before the round starts, the
+// countdown (3, 2, 1, then GO!) in white, four times the letters' size, at the top in the middle.
 // Out of the round: the place, and B to leave.
 using Godot;
 
@@ -21,7 +22,7 @@ public partial class RoyaleHud : Control
 
     // What to show, set each frame
     private float _health;
-    private string _timer = "", _left = "";
+    private string _timer = "", _left = "", _countdown = "";
     private int _dives, _balls, _electrodes, _boosts;
     private bool _out;
     private Vector2 _you;
@@ -66,7 +67,8 @@ public partial class RoyaleHud : Control
     /// <summary>Called each frame with the round as the player sees it.</summary>
     internal void Show(RoyaleHudState state)
     {
-        var (health, framesToMove, left, riders, dives, balls, electrodes, boosts, place, you, others, circle, next) = state;
+        var (health, framesToMove, left, riders, dives, balls, electrodes, boosts, place, you, others, circle, next, countdown) = state;
+        _countdown = countdown;
         _health = Mathf.Clamp(health, 0, 1);
         int seconds = (framesToMove + 59) / 60;
         _timer = framesToMove > 0 ? $"{seconds / 60}:{seconds % 60:00}" : "";
@@ -141,6 +143,13 @@ public partial class RoyaleHud : Control
         }
         // The time until the circle moves, under the map
         if (_timer != "") Text(right - 35 - Width(_timer) / 2, 52, _timer, Colors.White);
+        // The countdown, at the top in the middle
+        if (_countdown != "")
+        {
+            DrawSetTransform(new Vector2(right / 2f - Width(_countdown) * 2, bottom / 2f - 80), 0, new Vector2(4, 4));
+            Text(0, 0, _countdown, Colors.White);
+            DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+        }
         // Riders left (or the place), bottom left
         Text(6, bottom - 20, _left, Colors.White);
         if (_out)
@@ -187,4 +196,4 @@ public partial class RoyaleHud : Control
 /// </summary>
 internal readonly record struct RoyaleHudState(float Health, int FramesToMove, int Left, int Riders, int Dives, int Balls,
     int Electrodes, int Boosts, int Place, Vector2 You, IEnumerable<Vector2> Others, (Vector2 At, float Radius) Circle,
-    (Vector2 At, float Radius) Next);
+    (Vector2 At, float Radius) Next, string Countdown);

@@ -1,13 +1,15 @@
 // The battle royale: riders on the race's handling (BoatRace) inside a circle that moves and shrinks. Outside it a rider
 // loses health; at none they're out, and the last rider left wins. Riders bump each other, ram, dive under for a moment,
 // throw Poké Balls that home in on a rider in clear view and throw Electrode, which flies a short way and then floats as a
-// trap, slowing and shocking the first rider it hits or who hits it. Dives, Poké Balls, Electrode and boosts are all
+// trap, slowing and shocking the first rider it hits or who hits it. A round starts with a countdown, the riders waiting
+// in the middle of the circle facing out. Dives, Poké Balls, Electrode and boosts are all
 // picked up on the sea. Pickups, Poké Balls and dives are the shared items (Items.cs); the rules here are the battle
 // royale's own.
 //
 // Everything here is in the race's pixels (8 to a block) on the race's own course, and frames are the game's (60 a second).
-// BoatRace runs each rider's boat unchanged. The round moves boats and changes their velocity, keeps BoatRace's clock from
-// stopping them, holds back the brake while a rider dives, and gives boosts through AddBoost.
+// BoatRace runs each rider's boat unchanged. The round moves boats and changes their velocity, turns a ramming rider towards
+// the rider they're ramming, keeps BoatRace's clock from stopping them, holds back the brake while a rider dives, and gives
+// boosts through AddBoost.
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
@@ -56,6 +58,9 @@ internal sealed partial class Royale
     /// <summary>Frames until the circle next starts to move (0 while it moves).</summary>
     public int FramesToMove { get; private set; }
 
+    /// <summary>Frames of the countdown still to run; nothing moves until it reaches 0.</summary>
+    public int Countdown { get; private set; }
+
     public int RidersLeft => _riders.Count(r => !r.IsOut);
     public bool IsOver => RidersLeft <= 1;
 
@@ -64,23 +69,31 @@ internal sealed partial class Royale
 
     /// <summary>
     /// Starts a round of <paramref name="riders"/> riders in a circle at a random open spot of the sea inside the given area
-    /// (pixels). Riders are spread inside the first circle, facing its middle.
+    /// (pixels). Riders wait in rings round the circle's middle, facing out, until the countdown ends.
     /// </summary>
     public void Start(int riders, (int X0, int Y0, int X1, int Y1) area)
     {
         _riders.Clear();
         _items.Clear();
         _electrodes.Clear();
-        (Frame, Stage, _moved) = (0, 0, 0);
+        (Frame, Stage, _moved, Countdown) = (0, 0, 0, Settings.CountdownFrames);
+        // The middle: open water with room for every rider's starting place, when one can be found
         var centre = OpenSpot(area, 24);
+        for (int tries = 0; tries < 300; tries++)
+        {
+            Circle = (centre.X, centre.Y, Settings.StartRadius);
+            if (Enumerable.Range(0, riders).All(i => MiddleSpot(i) is var (x, y) && Open((int)x, (int)y, 10))) break;
+            centre = OpenSpot(area, 24);
+        }
         Circle = (centre.X, centre.Y, Settings.StartRadius);
         NextCircle = NextInside(Circle, Settings.Stages[0].Radius);
         FramesToMove = Settings.Stages[0].WaitFrames;
         for (int i = 0; i < riders; i++)
         {
-            var at = SpotInCircle(Circle, 0.8f, 3);
+            var at = MiddleSpot(i);
+            if (!Open((int)at.X, (int)at.Y, 8)) at = SpotInCircle(Circle, 0.3f, 1);
             var boat = new BoatRace(_isWall);
-            int degrees = (int)(Math.Atan2(Circle.X - at.X, -(Circle.Y - at.Y)) * 180 / Math.PI + 360) % 360;
+            int degrees = Degrees(at.X - Circle.X, at.Y - Circle.Y);
             boat.Reset((int)at.X, (int)at.Y, degrees);
             for (int b = 0; b < Settings.StartBoosts; b++) boat.AddBoost();
             _riders.Add(new RoyaleRider(i, boat) { Health = Settings.Health, Dives = Settings.StartDives, Balls = Settings.StartBalls, Electrodes = Settings.StartElectrodes });
@@ -109,6 +122,7 @@ internal sealed partial class Royale
             var at = SpotInCircle(Circle, 0.9f, 1);
             _pickups.Add(new Pickup(PickupKind.Boost, at.X, at.Y));
         }
+        Stagger();
         _held = new ushort[riders];
     }
 
@@ -116,6 +130,13 @@ internal sealed partial class Royale
     public void Step(IReadOnlyList<ushort> keys)
     {
         Events.Clear();
+        if (Countdown > 0)
+        {
+            // A ram, dive or throw held through the countdown doesn't fire at GO
+            Countdown--;
+            for (int i = 0; i < _held.Length; i++) _held[i] = keys[i];
+            return;
+        }
         Frame++;
         MoveCircle();
         foreach (var r in _riders)
@@ -126,11 +147,13 @@ internal sealed partial class Royale
             _held[r.Id] = k;
             Actions(r, pressed);
             r.Boat.FramesLeft = Math.Max(r.Boat.FramesLeft, 2);
+            if (r.IsRamming) Charge(r);
             r.Boat.Step(r.IsDiving ? (ushort)(k & (BoatRace.KeyLeft | BoatRace.KeyRight | BoatRace.KeyA)) : k);
             Timers(r);
         }
         Bumps();
         PickUp();
+        Restock();
         HitElectrodes();
         MoveBalls();
         Storm();
@@ -139,14 +162,13 @@ internal sealed partial class Royale
 
     private void Actions(RoyaleRider r, ushort pressed)
     {
-        if ((pressed & KeyRam) != 0 && r.RamCooldown == 0 && !r.IsDiving)
+        if ((pressed & KeyRam) != 0 && r.RamCooldown == 0 && !r.IsDiving && r.SlowFrames == 0 && r.Boat.SpinFrames == 0)
         {
-            // A burst forward: the drag cap in BoatRace eases it back to full speed over the next frames
+            // A charge (Charge) at the rider a throw would go to, or straight ahead if there's nobody
             r.RammingFrames = Settings.RamFrames;
             r.RamCooldown = Settings.RamCooldownFrames;
-            var (fx, fy) = Forward(r.Boat);
-            r.Boat.Velocity = r.Boat.Velocity + new Vec((int)(fx * 640), 0, (int)(fy * 640));
-            Events.Add($"rider {r.Id} rams");
+            r.RamTarget = TargetFor(r)?.Id ?? -1;
+            Events.Add(r.RamTarget >= 0 ? $"rider {r.Id} rams at rider {r.RamTarget}" : $"rider {r.Id} rams");
         }
         if ((pressed & KeyDive) != 0 && _items.Dive(r)) r.RammingFrames = 0;
         if ((pressed & KeyElectrode) != 0 && r.Electrodes > 0 && !r.IsDiving)
@@ -161,6 +183,75 @@ internal sealed partial class Royale
             Events.Add($"rider {r.Id} throws Electrode");
         }
         if ((pressed & KeyThrow) != 0) _items.Throw(r, _riders, straight: false);
+    }
+
+    // A ram turns the rider towards their target (if they had one and it's still in and above water), up to RamTurn degrees
+    // a frame, and holds them at RamSpeed or more along their heading, past the boat's own top speed, until it ends, it
+    // hits, or the rider is slowed or spun out
+    private void Charge(RoyaleRider r)
+    {
+        // A rider slowed by Electrode or spun out stops charging
+        if (r.SlowFrames > 0 || r.Boat.SpinFrames > 0)
+        {
+            r.RammingFrames = 0;
+            return;
+        }
+        var target = r.RamTarget >= 0 ? _riders[r.RamTarget] : null;
+        if (target is { IsOut: false, IsDiving: false })
+        {
+            var (x, y) = r.At;
+            var (tx, ty) = target.At;
+            int turn = ((Degrees(tx - x, ty - y) - r.Boat.CameraDegrees) % 360 + 540) % 360 - 180;
+            r.Boat.CameraDegrees = (r.Boat.CameraDegrees + Math.Clamp(turn, -Settings.RamTurn, Settings.RamTurn) + 360) % 360;
+        }
+        var (fx, fy) = Forward(r.Boat);
+        float along = (r.Boat.Velocity.X * fx + r.Boat.Velocity.Z * fy) / 256f;
+        if (along < Settings.RamSpeed) Nudge(r, fx * (Settings.RamSpeed - along), fy * (Settings.RamSpeed - along));
+    }
+
+    // The heading (BoatRace's degrees, 0 facing up the map, clockwise) of a direction on the map
+    private static int Degrees(float dx, float dy) => (int)Math.Round(Math.Atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+
+    // Rings round the circle's middle, 20 pixels apart: 6 riders on the first ring, 12 on the second, 18 on the third, ...
+    private (float X, float Y) MiddleSpot(int i)
+    {
+        int ring = 1, first = 0;
+        while (i >= first + ring * 6) (first, ring) = (first + ring * 6, ring + 1);
+        double a = (i - first) * Math.PI * 2 / (ring * 6) + ring * 0.5;
+        return (Circle.X + (float)(Math.Cos(a) * ring * 20), Circle.Y + (float)(Math.Sin(a) * ring * 20));
+    }
+
+    // Pickups come and go: one shows for PickupShowFrames, then goes, and one gone (taken or timed out) comes back after
+    // PickupReturnFrames at a random spot inside the circle as it is then. One left outside the circle as it moves goes at
+    // once. Once the circle is smaller than PickupMinRadius, nothing comes back. Age counts the frames in the pickup's present
+    // state.
+    private void Restock()
+    {
+        foreach (var p in _pickups)
+        {
+            p.Age++;
+            if (!p.Taken)
+            {
+                bool outside = (p.X - Circle.X) * (p.X - Circle.X) + (p.Y - Circle.Y) * (p.Y - Circle.Y) > Circle.Radius * Circle.Radius;
+                if (outside || p.Age >= Settings.PickupShowFrames) (p.Taken, p.Age) = (true, 0);
+            }
+            else if (p.Age >= Settings.PickupReturnFrames && Circle.Radius >= Settings.PickupMinRadius)
+            {
+                (p.X, p.Y) = SpotInCircle(Circle, 0.9f, 1);
+                (p.Taken, p.Age) = (false, 0);
+            }
+        }
+    }
+
+    // Spreads the pickups' timers so they don't all come and go together: half start showing, part way through, and half
+    // start gone, part way to coming back
+    private void Stagger()
+    {
+        foreach (var (i, p) in _pickups.Index())
+        {
+            p.Taken = i % 2 == 1;
+            p.Age = _random.Next(p.Taken ? Settings.PickupReturnFrames : Settings.PickupShowFrames);
+        }
     }
 
     private void Timers(RoyaleRider r)
