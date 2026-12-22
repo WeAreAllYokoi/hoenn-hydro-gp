@@ -1,6 +1,6 @@
 # Licence and credits
 
-The race mod (its code, `mod.json`, the files in `assets/` and the course builder) is licensed under the
+The race mod (its code, `mod.json` and the course builder) is licensed under the
 [Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported licence](https://creativecommons.org/licenses/by-nc-sa/3.0/)
 ([legal code](https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode)).
 
@@ -17,21 +17,20 @@ part's folder there:
 
 ## Infinite Turbo Boat
 
-The race, its steering, its bounce off walls and its clock, and the water and sky art come from **Infinite Turbo Boat** by
+The race, its steering and its bounce off walls come from **Infinite Turbo Boat** by
 **Stephan van den Heuvel and Casey Banner**, made at Global Game Jam 2015 and released under CC BY-NC-SA 3.0 under the jam's rules.
 
-- `BoatRace.cs` ports the game's `example.c`, `math.h` and `lut.c` to C#, with the lookup tables copied as they are.
-- `assets/tiles.img` is the game's own tile art; the mod uses its water and its sky.
+- `BoatRace.cs` ports the game's `example.c`, `math.h` and `lut.c` to C#, with its sine and cosine tables copied as they are.
 - Changes from the original:
-  - The track is Emerald's own map from Mossdeep City to Pacifidlog Town, drawn at half size, and its walls are the map's: a
-    racer can only be on water they could surf.
-  - The course has a finish at Pacifidlog instead of laps.
+  - The track is the sea of Emerald's own map from Mossdeep City to Ever Grande City, at half size and built in 3D, so the
+    original's Mode 7 floor and sky are gone.
+  - Racers pass rings in order to a finish at Ever Grande City's waterfall, instead of laps against the clock.
   - The racer is the player's own character on their water ride instead of the boat.
-  - The original's L and R camera keys and its engine sounds are left out, and START leaves the race.
-  - The race runs as a screen inside the game instead of as a cartridge of its own.
+  - Up to 16 racers share a race, which a game server runs, with items to throw and dives.
+  - A slow boat turns faster, B brakes or drifts, boosts are earned from the rings, and hits slow the boat or spin it out.
+  - The original's L and R camera keys and its engine sounds are left out.
 
 ## The game's own art
 
-The mod ships no art from Pokémon Emerald. `CourseArt.cs` draws the course from the map around the racer, `Racer.cs` draws the
-player's own character on their water ride, and `Hud.cs` draws in the game's own window and font, all read from the player's game
-while the race runs. The 3D course is built from the player's game too, when they join a server.
+The mod ships no art from Pokémon Emerald. The 3D course is built from a player's own game when they join a
+server, and `RacerPicture.cs` reads the player's character on their water ride from it.

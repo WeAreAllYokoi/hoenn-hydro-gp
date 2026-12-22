@@ -13,4 +13,5 @@ Each folder in `third_party/` keeps its own licence and says where it came from:
 - `avramania-nature-terrain/`: models from Avramania's Nature & Terrain pack, CC0 (`License.txt`, `SOURCE.md`).
 - `kenney-watercraft-kit/`: models from Kenney's Watercraft Kit, CC0 (`License.txt`, `SOURCE.md`).
 
-No art from Pokémon Emerald is in this repository: the race reads what it draws from the player's own game.
+No art from Pokémon Emerald is in this repository: the 3D course is built, and the racer's picture read,
+from the player's own game.

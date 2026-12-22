@@ -13,7 +13,8 @@ namespace EmeraldExpansion.Mods.WaterRace;
 /// <summary>
 /// The Start menu's RACE option, on a game server only. The server's <see cref="IServerMiniGames"/> calls players once enough are
 /// waiting; each answers at the next moment their game is idle in the field, so nobody is taken out of a battle, a menu or a script.
-/// While they race, a script holds their game where they stood: they can't walk, and no wild Pokémon or trainer finds them.
+/// While they race, a script holds their game where they stood: they can't walk, and no wild Pokémon or trainer finds them. Their
+/// games then run the race between them (<see cref="RaceRound"/>), and the server is given its results.
 /// </summary>
 internal sealed class RaceSignUps : IServerMiniGamesUser
 {
@@ -46,13 +47,19 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
     private readonly ConditionalWeakTable<MiniGameRound, RaceRound> _races = [];
     private readonly ExpansionGame _game;
     private readonly Mod _mod;
+    private readonly ServerCourse _course;
     private readonly StartMenuOption _option;
+    private readonly uint _heldKeys;
     private IServerMiniGames? _server;
-    private MiniGameRules? _rules;
+    private RaceRules? _rules;
 
-    public RaceSignUps(Mod mod, ExpansionGame game)
+    // The accounts of the last race's racers, the winner first: the next race's grid
+    private volatile IReadOnlyList<string> _lastRace = [];
+
+    public RaceSignUps(Mod mod, ExpansionGame game, ServerCourse course)
     {
-        (_mod, _game) = (mod, game);
+        (_mod, _game, _course) = (mod, game, course);
+        _heldKeys = game.Symbols.Address("gMain") + (uint)game.Layout.Struct("Main")["heldKeysRaw"].Offset;
         _option = game.StartMenu.Add("RACE", OpenMenu);
         _option.IsVisible = false;
         DefineScripts(game.Scripts);
@@ -65,15 +72,21 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
     /// <inheritdoc/>
     public void Use(IServerMiniGames games)
     {
+        if (_course.Make() is not { } course)
+        {
+            return;
+        }
+
         _server = games;
         int fewest = (int)_mod.Settings.GetNumber("fewest-racers");
-        _rules = new MiniGameRules(fewest, Math.Max(fewest, (int)_mod.Settings.GetNumber("most-racers")),
+        var rules = new MiniGameRules(fewest, Math.Max(fewest, (int)_mod.Settings.GetNumber("most-racers")),
             TimeSpan.FromSeconds(_mod.Settings.GetNumber("wait-for-more")), TimeSpan.FromSeconds(_mod.Settings.GetNumber("time-to-be-free")));
-        games.Use(_rules);
+        games.Use(rules);
+        _rules = new RaceRules(course, fewest, GridOrder, OnFinished);
         _mod.FrameFinished += OnFrame;
         _mod.Resetting += OnReset;
         _option.IsVisible = true;
-        _mod.Log.Info($"Races: {_rules.Fewest} to {_rules.Most} racers, {_rules.StartAfter.TotalSeconds} s for more to join.");
+        _mod.Log.Info($"Races: {rules.Fewest} to {rules.Most} racers, {rules.StartAfter.TotalSeconds} s for more to join.");
     }
 
     private void OpenMenu(GuestContext context)
@@ -125,7 +138,13 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
     {
         var me = Me;
         me.FramesSinceRace = me.IsRacing ? 0 : Math.Min(me.FramesSinceRace + 1, SoonestMenu);
-        if (!me.IsSignedUp || me.IsRacing)
+        if (me.IsRacing)
+        {
+            me.Race?.Frame(Account, HeldKeys());
+            return;
+        }
+
+        if (!me.IsSignedUp)
         {
             return;
         }
@@ -167,11 +186,11 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
     {
         if (me.Race is null)
         {
-            var race = me.Race = _races.GetValue(round, _ => new RaceRound(round.Players.Count, Fewest));
+            var race = me.Race = _races.GetValue(round, _ => new RaceRound(round, Rules));
             me.BusyFrames = 0;
             _game.RunAtFieldBoundary(context =>
             {
-                if (me.Race == race && race.TryJoin(me))
+                if (me.Race == race && race.TryJoin(Account))
                 {
                     me.IsRacing = true;
                     _game.Scripts.Run(context, "race");
@@ -180,12 +199,36 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
         }
         else if (++me.BusyFrames > LongestBusy)
         {
-            me.Race.Miss(me);
+            me.Race.Miss(Account);
             WaitAgain(me);
         }
     }
 
-    private int Fewest => _rules?.Fewest ?? throw new InvalidOperationException("Only a game server has races.");
+    private RaceRules Rules => _rules ?? throw new InvalidOperationException("Only a game server has races.");
+
+    private string Account => Server.Account ?? throw new InvalidOperationException("Only a player's game can race.");
+
+    // The keys the player holds, as the race has them: R throws, L dives, and the rest are the race's own already
+    private ushort HeldKeys()
+    {
+        const ushort r = 0x100, l = 0x200, same = BoatRace.KeyA | BoatRace.KeyB | BoatRace.KeyLeft | BoatRace.KeyRight;
+        ushort held = Guest.Memory.Read16(_heldKeys);
+        return (ushort)(held & same | ((held & r) != 0 ? RaceItems.KeyThrow : 0) | ((held & l) != 0 ? RaceItems.KeyDive : 0));
+    }
+
+    // The last race's order, then whoever wasn't in it
+    private IReadOnlyList<string> GridOrder(IReadOnlyList<string> racers)
+    {
+        var last = _lastRace;
+        return [.. last.Where(racers.Contains), .. racers.Except(last)];
+    }
+
+    private void OnFinished(MiniGameRound round, IReadOnlyList<MiniGameResult> results)
+    {
+        _lastRace = [.. results.Select(result => result.Account)];
+        var racers = results.Select(result => $"{result.Place?.ToString() ?? "-"} {result.Account} {result.Detail}");
+        _mod.Log.Info($"Race {round.Id}: {string.Join(", ", racers)}.");
+    }
 
     // The race script asks this each frame: false gives the player their game back
     private bool IsStillRacing()
@@ -203,7 +246,7 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
                 WaitAgain(me);
                 return false;
             case RaceState.Over:
-                Server.End(round, []);
+                Server.End(round, race.Results);
                 Free(me);
                 return false;
             default:
@@ -216,7 +259,7 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
         // The race may have begun while the player was asked
         if (!Server.Stop() && Server.Round is not null)
         {
-            Me.Race?.Miss(Me);
+            Me.Race?.Miss(Account);
             Server.Leave();
         }
 

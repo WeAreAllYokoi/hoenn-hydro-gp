@@ -37,7 +37,7 @@ public partial class Race
             var boat = new BoatRace((x, y) => !IsWater(x >> 3, y >> 3));
             _items.Add(boat);
             var look = new RiderLook(this, RiderPictures.Load(racer, pictures, Tints[i % Tints.Length]));
-            _rivals.Add((boat, new RacePilot(_ringPixels, seed + i + 1), look));
+            _rivals.Add((boat, new RacePilot(_ringPixels, (x, y) => !IsWater(x >> 3, y >> 3), seed + i + 1), look));
         }
         var ball = ImageTexture.CreateFromImage(Image.LoadFromFile(pictures.PathJoin("ball.png")));
         _thrown = new ThrownBallLooks(this, ball);
@@ -118,7 +118,6 @@ public partial class Race
         {
             var r = _items.Riders[i + 1];
             all[i + 1] = pilot.Keys(_items, r, _frame);
-            boat.FramesLeft = Math.Max(boat.FramesLeft, 2);
             boat.Step(all[i + 1]);
         }
         _items.Step(all);

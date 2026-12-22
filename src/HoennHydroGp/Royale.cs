@@ -8,8 +8,7 @@
 //
 // Everything here is in the race's pixels (8 to a block) on the race's own course, and frames are the game's (60 a second).
 // BoatRace runs each rider's boat unchanged. The round moves boats and changes their velocity, turns a ramming rider towards
-// the rider they're ramming, keeps BoatRace's clock from stopping them, holds back the brake while a rider dives, and gives
-// boosts through AddBoost.
+// the rider they're ramming, holds back the brake while a rider dives, and gives boosts through AddBoost.
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
@@ -146,7 +145,6 @@ internal sealed partial class Royale
             ushort pressed = (ushort)(k & ~_held[r.Id]);
             _held[r.Id] = k;
             Actions(r, pressed);
-            r.Boat.FramesLeft = Math.Max(r.Boat.FramesLeft, 2);
             if (r.IsRamming) Charge(r);
             r.Boat.Step(r.IsDiving ? (ushort)(k & (BoatRace.KeyLeft | BoatRace.KeyRight | BoatRace.KeyA)) : k);
             Timers(r);

@@ -161,9 +161,11 @@ internal sealed class CoursePreparation(Mod mod, ExpansionGame game) : IViewPrep
         }
     }
 
-    // A folder that can't be removed now is removed by the next setup, as is what's left when the launcher's Cancel stops
-    // the whole process
-    private void TryRemove(string folder)
+    /// <summary>
+    /// Removes one of the setup's folders. One that can't be removed now is removed by the next setup, as is what's left when the
+    /// launcher's Cancel stops the whole process.
+    /// </summary>
+    internal void TryRemove(string folder)
     {
         try
         {

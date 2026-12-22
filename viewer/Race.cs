@@ -1,14 +1,14 @@
-// Race test (development): the water race's own Infinite Turbo Boat port (BoatRace.cs, unchanged) runs the boat, and its
-// camera, which drew the original's Mode 7 floor, places Godot's camera over the 3D course instead.
+// Race test (development): the race's own Infinite Turbo Boat port (BoatRace.cs, unchanged) runs the boat, and its camera places
+// Godot's over the 3D course.
 using EmeraldExpansion.Mods.WaterRace;
 using Godot;
 
 public partial class Race : Node3D
 {
-    // The islands course's corner in course-maps.json's blocks (Course.Islands puts Mossdeep City at 160, 40; course-maps.json
-    // at 640, 100)
+    // The islands course's corner in course-maps.json's blocks (course-maps.json puts Mossdeep City at 640, 100; the race
+    // counts it from this corner, at 160, 40)
     private const int CourseX = 480, CourseY = 60;
-    // The course's start and heading (Course.Islands)
+    // The test drive's start and heading, a little before the first of rings.json's rings
     private const int StartX = 198, StartY = 82, StartDegrees = 180;
     // Godot units are the 3D course's: 16 per block. The race's pixels are 8 per block.
     private const float UnitScale = 2f;
@@ -33,8 +33,7 @@ public partial class Race : Node3D
     public void Begin(string folder, string rings, Camera3D cam, bool pilot)
     {
         _cam = cam;
-        // The walls are the 3D course's (water.bin, from the course builder), not the in-game race's
-        // (CourseArt.IsWater): shallow water and the sea rocks the builder lays flat are open here
+        // The walls are the 3D course's (water.bin, from the course builder), as a game server's are
         using (var f = Godot.FileAccess.Open(folder.PathJoin("water.bin"), Godot.FileAccess.ModeFlags.Read))
         {
             (_gx, _gy, _gw, _gh) = ((int)f.Get32(), (int)f.Get32(), (int)f.Get32(), (int)f.Get32());
@@ -43,7 +42,7 @@ public partial class Race : Node3D
         _race = new BoatRace((x, y) => _bumped = !IsWater(x >> 3, y >> 3));
         _race.Reset(StartX * 8 + 4, StartY * 8 + 4, StartDegrees);
         _pilot = pilot ? new TestPilot() : null;
-        // The racer: racer.png from the course folder (the in-game race's picture, see README), drawn as Riders.cs draws
+        // The racer: racer.png from the course folder (see README), drawn as Riders.cs draws
         // racers, else an orange block the size of a racer, pointed the way it heads
         string picture = folder.PathJoin("racer.png");
         Image? racer = null;
@@ -273,8 +272,6 @@ public partial class Race : Node3D
             if (Input.IsKeyPressed(Key.Key3)) CameraMode = 3;
             if (Input.IsKeyPressed(Key.Key4)) CameraMode = 4;
         }
-        // Driving the test, the race clock never runs out (Infinite Turbo Boat stops the boat at time up); the pilot keeps it
-        if (_pilot == null) _race.FramesLeft = Math.Max(_race.FramesLeft, 2);
         _bumped = false;
         _race.Step(keys);
         StepItems(keys);
@@ -307,6 +304,8 @@ public partial class Race : Node3D
 
     private RaceHud? _hud;
     private int _start;
+    // A pilot that gets stuck stops here, two minutes in
+    private const int LongestPilot = 7200;
     private int _lastBump = -1000;
     private bool _bumped;
 
@@ -375,15 +374,6 @@ public partial class Race : Node3D
 
     /// <summary>Where the pilot saves stills (frames 60, 300, 560 and 820); empty for none.</summary>
     public string Shots { get; set; } = "";
-    public bool Done => _pilot?.IsDone == true || _race?.IsOver == true;
+    public bool Done => _pilot?.IsDone == true || _frame >= LongestPilot;
     public int Frame => _frame;
-}
-
-namespace EmeraldExpansion.Mods.WaterRace
-{
-    /// <summary>The one value TestPilot reads from the mod: the race's pixels are half the overworld's.</summary>
-    internal static class WaterRaceMod
-    {
-        public const int Scale = 2;
-    }
 }

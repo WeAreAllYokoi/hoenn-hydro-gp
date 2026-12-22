@@ -1,11 +1,14 @@
-// A test pilot: for scripted tests only (WATER_RACE_PILOT), it holds the keys a player would to follow the islands course's line.
-// Part of the water race mod, CC BY-NC-SA 3.0 (LICENSE.md).
+// The test drive's pilot (COURSE_RACE=pilot): it holds the keys a player would to follow the islands course's line. Part of the race
+// mod, CC BY-NC-SA 3.0 (LICENSE.md).
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
-/// <summary>Steers a boat along the islands course from Mossdeep City to Pacifidlog Town, for headless tests.</summary>
+/// <summary>Steers a boat along the islands course from Mossdeep City to Pacifidlog Town, for the test drive's recordings.</summary>
 internal sealed class TestPilot
 {
+    // Overworld pixels for each of the race's
+    private const int Scale = 2;
+
     // The course's line in the overworld's pixels from the course's corner, a point every three blocks
     private static readonly (int X, int Y)[] Line =
     [
@@ -34,8 +37,8 @@ internal sealed class TestPilot
     /// </summary>
     public ushort Keys((int X, int Y) boat, int degrees)
     {
-        // The line is in the overworld's pixels; the race's are half as big (WaterRaceMod.Scale)
-        boat = (boat.X * WaterRaceMod.Scale, boat.Y * WaterRaceMod.Scale);
+        // The line is in the overworld's pixels; the race's are half as big
+        boat = (boat.X * Scale, boat.Y * Scale);
         if (IsDone)
         {
             return 0;

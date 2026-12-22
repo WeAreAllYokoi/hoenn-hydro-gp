@@ -144,8 +144,8 @@ local function run(args)
   -- water.bin: int32 x, y of the grid's corner in course-maps.json's blocks, int32 width, height, then a byte per block row by
   -- row (1 open, 0 wall). Blocks no built map covers are walls.
   local OPEN_HEIGHT = 3
-  -- Emerald's water behaviours (include/constants/metatile_behaviors.h): the race's own (CourseArt.IsWater) and shallow
-  -- water (23)
+  -- Emerald's water behaviours (include/constants/metatile_behaviors.h): the water a boat can be on, with shallow
+  -- water (23) and without waterfalls (19)
   local WATER = {}
   for _, b in ipairs({16, 17, 18, 20, 21, 23, 24, 26, 44, 80, 81, 82, 83}) do WATER[b] = true end
   local gx, gy, gx1, gy1 = math.huge, math.huge, -math.huge, -math.huge

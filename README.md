@@ -1,9 +1,9 @@
 # Hoenn Hydro GP
 
-A boat race across Hoenn's sea for Pokémon Emerald Expansion's MMO servers, from Mossdeep City's south shore to Pacifidlog Town
-through Routes 127 to 131. The race itself is Infinite Turbo Boat's, ported to C#. Today the mod races on a flat floor drawn from
-Emerald's map. The course is also built in 3D by the Emerald voxel mod's builder and dressed with free scenery models; so far
-that course is seen only in the viewer's test drive.
+A boat race across Hoenn's sea for Pokémon Emerald Expansion's MMO servers, from Mossdeep City's south shore to the waterfall at
+Ever Grande City. The race itself is Infinite Turbo Boat's, ported to C#, and a game server runs it. The course is built in 3D by
+the Emerald voxel mod's builder and dressed with free scenery models. So far it's seen only in the viewer's test drive: players on
+a server race, but don't see the race yet.
 
 Players don't prepare anything. The first time they join a server that runs the race, the launcher downloads the mod and has it
 build the course on their PC, from their own game, before the game opens. The mod keeps the course and builds it again only for
@@ -11,13 +11,14 @@ another build of the game or another version of the mod.
 
 ## What's here
 
-- `src/HoennHydroGp/`: the race mod (the Infinite Turbo Boat port, the racer, the heads-up display, and the setup that builds the
-  course).
+- `src/HoennHydroGp/`: the race mod (the Infinite Turbo Boat port, the race a server runs, its sign-ups, and the setup that
+  builds the course).
 - `src/CourseBuilder/`: the part of the mod that builds the course. C# writes the race's maps and tile pictures from the player's
   game, LÖVE 11.5 runs the voxel mod's builder on them (`love/`), and the result is one mesh file per layer and map, plus where the
   scenery stands.
-- `viewer/`: a Godot 4 viewer for the built course, with a test drive of the race. Its walls are the 3D course's, so it opens
-  shallow water and low sea rocks that the in-game race treats as walls.
+- `viewer/`: a Godot 4 viewer for the built course, with a test drive of the race. Its walls are the 3D course's, as a
+  server's are.
+- `tests/HoennHydroGp.Tests/`: tests of the race's rules, which need no game.
 - `third_party/`: the voxel mod and the scenery models, each with its own licence, and the licences LÖVE's own file leaves out.
 
 ## Building the mod
@@ -34,6 +35,13 @@ makes the mod's package, `src/HoennHydroGp/bin/Release/net10.0/package/water-rac
 player installs nothing else: the builder, the voxel mod, the scenery's models and LÖVE for Windows and for Linux, which the
 first build downloads from its GitHub release and checks. Both are for 64-bit Intel and AMD processors, and the Linux one
 needs glibc 2.29 or later.
+
+The tests race on open sea, because the course's walls come from the game. `COURSE_WALLS=<output folder>/water.bin` (see below)
+races the stand-ins on the real course:
+
+```text
+dotnet test tests/HoennHydroGp.Tests
+```
 
 ## Building the course (development)
 
@@ -53,8 +61,15 @@ The course is then in `mod_cache/water-race/course` of the document's user data 
 ## On a game server
 
 Players sign up with RACE in the Start menu, which only a game server's players have, and keep playing until enough are waiting.
-While they race, their game stands still where they were. So far the server only gathers the players: the race itself doesn't run
-there yet, so it ends when its time is up.
+While they race, their game stands still where they were.
+
+The server runs the race: the boats, the walls, the items, the clock and the places. A player's PC sends only the buttons held.
+One racer's game runs the race inside its own frames, and another takes over if that one leaves, stops or runs slowly. Racers start in
+two columns, in the order of the last race's results. After 3, 2, 1 they pass the rings in order; the race ends when everyone
+still in it has finished, or after four minutes. Leaving takes a racer out, and one whose connection drops can come back.
+
+A server builds the course each time it starts, as a player's PC does at setup, and keeps only its walls. That adds several
+seconds to the start. If it fails, the server's log says why and the Start menu has no RACE.
 
 The server's owner sets these in `settings/water-race.ini`, which the server writes when it first runs with the mod:
 
@@ -65,7 +80,8 @@ The server's owner sets these in `settings/water-race.ini`, which the server wri
 | Wait for more | 60 | How many seconds a race waits for more, counted from when the fewest are waiting. |
 | Time to be free | 10 | How many seconds a race waits for a player who is in a battle or a menu. Then it starts without them, if enough others are ready, and they wait for the next. |
 
-`RACE_SECONDS=<whole seconds>` in the server's environment makes races shorter than their four minutes, for testing.
+For testing, `RACE_SECONDS=<whole seconds>` in the server's environment makes races shorter than their four minutes, and
+`RACE_STAND_INS=<racers>` (up to 16) fills each race up to that many with stand-ins, which drive the players' boats too.
 
 ## Test drive
 
@@ -98,8 +114,8 @@ file), then `python viewer/rings_from_line.py <file.csv> <output folder> src/Cou
 src/CourseBuilder/rings.json [map.png]` (the map needs Pillow). `src/CourseBuilder/line.csv` is the line the rings are
 placed from now.
 
-The racer is drawn from `racer.png` in the output folder: the player's character on their water ride, as the in-game
-race builds it from their game. Run the in-game race once with `WATER_RACE_TEST` set, then
+The racer is drawn from `racer.png` in the output folder: the player's character on their water ride, as the mod reads it
+from their game. Run the game once with the mod and `WATER_RACE_TEST` set and press L in the overworld, then
 `python viewer/racer_from_log.py <host log> <output folder>` writes it from the log. Without it the racer is a block.
 
 ## Battle royale test drive
