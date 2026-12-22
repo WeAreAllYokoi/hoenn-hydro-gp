@@ -99,7 +99,7 @@ return function(m, cache, ts, trees, id)
   -- '.' (which includes Mossdeep's shallow water) gets a low rock, mossy or plain, at its foot.
   local candidates = {}
   for _, p in ipairs(trees) do candidates[#candidates + 1] = {p[1], p[2], p[3]} end
-  -- The mod lists its trees in another order each time it runs, and the thinning and the random numbers go by the order
+  -- In row order, because the thinning and the random numbers go by the order, whichever way the mod lists its trees
   table.sort(candidates, function(p, q)
     if p[3] ~= q[3] then return p[3] < q[3] end
     if p[1] ~= q[1] then return p[1] < q[1] end

@@ -18,7 +18,7 @@ another build of the game or another version of the mod.
   scenery stands.
 - `viewer/`: a Godot 4 viewer for the built course, with a test drive of the race. Its walls are the 3D course's, so it opens
   shallow water and low sea rocks that the in-game race treats as walls.
-- `third_party/`: the voxel mod and the scenery models, each with its own licence.
+- `third_party/`: the voxel mod and the scenery models, each with its own licence, and the licences LÖVE's own file leaves out.
 
 ## Building the mod
 
@@ -31,9 +31,9 @@ dotnet build src/HoennHydroGp -c Release
 ```
 
 makes the mod's package, `src/HoennHydroGp/bin/Release/net10.0/package/water-race.zip`. It holds everything the setup needs, so a
-player installs nothing else: the builder, the voxel mod, the scenery's models and LÖVE, which the first build downloads from its
-GitHub release and checks. LÖVE is the Windows version, so the setup works on Windows only: on Linux it fails, and a player there
-can't join a server that runs the mod.
+player installs nothing else: the builder, the voxel mod, the scenery's models and LÖVE for Windows and for Linux, which the
+first build downloads from its GitHub release and checks. Both are for 64-bit Intel and AMD processors, and the Linux one
+needs glibc 2.29 or later.
 
 ## Building the course (development)
 

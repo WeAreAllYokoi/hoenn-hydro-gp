@@ -84,7 +84,35 @@ internal sealed class CoursePreparation(Mod mod, ExpansionGame game) : IViewPrep
     // letters needs it to run from the work folder, with every path given from there.
     private async Task BuildAsync(string work, string[] maps, IProgress<double> progress, CancellationToken cancellation)
     {
-        var start = new ProcessStartInfo(Path.Combine(work, "lovec", "lovec.exe"))
+        string love = OperatingSystem.IsWindows() ? Path.Combine(work, "lovec", "lovec.exe") : await UnpackLinuxLoveAsync(work, cancellation).ConfigureAwait(false);
+        int built = 0;
+        await RunAsync("The course builder", love, work, ["love", "voxel-mod", "input", "../" + CourseFolder, .. maps], line =>
+        {
+            if (line.Contains(": built in ", StringComparison.Ordinal))
+            {
+                progress.Report(MapsWritten + (MapsBuilt - MapsWritten) * ++built / maps.Length);
+            }
+        }, cancellation).ConfigureAwait(false);
+    }
+
+    // LÖVE's Linux version is one AppImage file. Run as it is, it needs FUSE 2, which newer Linux systems leave out, so it
+    // unpacks itself first and its start script is run from the folder that makes.
+    private static async Task<string> UnpackLinuxLoveAsync(string work, CancellationToken cancellation)
+    {
+        string file = Path.Combine(work, "love-linux", "love-11.5-x86_64.AppImage");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        await RunAsync("Unpacking LÖVE", file, work, ["--appimage-extract"], _ => { }, cancellation).ConfigureAwait(false);
+        return Path.Combine(work, "squashfs-root", "AppRun");
+    }
+
+    // Runs one step's program in the work folder until it ends, handing on each line it writes to its standard output
+    private static async Task RunAsync(string step, string program, string work, string[] arguments, Action<string> onLine, CancellationToken cancellation)
+    {
+        var start = new ProcessStartInfo(program)
         {
             WorkingDirectory = work,
             UseShellExecute = false,
@@ -92,37 +120,35 @@ internal sealed class CoursePreparation(Mod mod, ExpansionGame game) : IViewPrep
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        foreach (string argument in (string[])["love", "voxel-mod", "input", "../" + CourseFolder, .. maps])
+        foreach (string argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
 
-        using var love = Process.Start(start) ?? throw new InvalidOperationException("LÖVE didn't start.");
+        // Anything started from an AppImage inherits its APPDIR, and LÖVE's start script would look for LÖVE in there
+        start.Environment.Remove("APPDIR");
+        using var running = Process.Start(start) ?? throw new InvalidOperationException($"{step} didn't start.");
         try
         {
-            var errors = love.StandardError.ReadToEndAsync(cancellation);
-            int built = 0;
-            while (await love.StandardOutput.ReadLineAsync(cancellation).ConfigureAwait(false) is { } line)
+            var errors = running.StandardError.ReadToEndAsync(cancellation);
+            while (await running.StandardOutput.ReadLineAsync(cancellation).ConfigureAwait(false) is { } line)
             {
-                if (line.Contains(": built in ", StringComparison.Ordinal))
-                {
-                    progress.Report(MapsWritten + (MapsBuilt - MapsWritten) * ++built / maps.Length);
-                }
+                onLine(line);
             }
 
-            await love.WaitForExitAsync(cancellation).ConfigureAwait(false);
+            await running.WaitForExitAsync(cancellation).ConfigureAwait(false);
             string error = (await errors.ConfigureAwait(false)).Trim();
-            if (love.ExitCode != 0)
+            if (running.ExitCode != 0)
             {
-                throw new InvalidOperationException($"The course builder stopped with exit code {love.ExitCode}: {error}");
+                throw new InvalidOperationException($"{step} stopped with exit code {running.ExitCode}: {error}");
             }
         }
         finally
         {
-            if (!love.HasExited)
+            if (!running.HasExited)
             {
-                love.Kill();
-                await love.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                running.Kill();
+                await running.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
     }

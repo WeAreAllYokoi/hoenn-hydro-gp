@@ -6,7 +6,7 @@
 
     The build also makes the mod's package, bin\<configuration>\net10.0\package\water-race.zip. In it, course-kit.zip holds what
     builds the course on a player's PC (CoursePreparation.cs): the builder's Lua (..\CourseBuilder\love), the voxel mod, the
-    scenery's models and LÖVE 11.5, which the first build downloads from its GitHub release.
+    scenery's models and LÖVE 11.5 for Windows and Linux, which the first build downloads from its GitHub release.
   -->
   <PropertyGroup>
     <AssemblyName>water-race</AssemblyName>
@@ -19,8 +19,13 @@
     <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
     <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
     <LoveZip>love-11.5-win64.zip</LoveZip>
-    <LoveSha256>BA6E56BE2685E53C817749C4A5007F51137136FE5A3AB64920508BABC2E74369</LoveSha256>
+    <LoveAppImage>love-11.5-x86_64.AppImage</LoveAppImage>
   </PropertyGroup>
+
+  <ItemGroup>
+    <LoveDownload Include="$(LoveZip)" Sha256="BA6E56BE2685E53C817749C4A5007F51137136FE5A3AB64920508BABC2E74369" />
+    <LoveDownload Include="$(LoveAppImage)" Sha256="65A673406431EFF7167A15A032BF7A2E4BA50108E091EB7B176465831F9B5E00" />
+  </ItemGroup>
 
   <ItemGroup>
     <Compile Include="..\CourseBuilder\*.cs" LinkBase="CourseBuilder" />
@@ -32,10 +37,10 @@
   </ItemGroup>
 
   <!-- Downloaded to a folder of its own and moved once it's checked, so a download cut short isn't taken for the whole file -->
-  <Target Name="GetLove" Condition="!Exists('$(BaseIntermediateOutputPath)$(LoveZip)')">
-    <DownloadFile SourceUrl="https://github.com/love2d/love/releases/download/11.5/$(LoveZip)" DestinationFolder="$(BaseIntermediateOutputPath)download" />
-    <VerifyFileHash File="$(BaseIntermediateOutputPath)download\$(LoveZip)" Hash="$(LoveSha256)" />
-    <Move SourceFiles="$(BaseIntermediateOutputPath)download\$(LoveZip)" DestinationFolder="$(BaseIntermediateOutputPath)" />
+  <Target Name="GetLove">
+    <DownloadFile Condition="!Exists('$(BaseIntermediateOutputPath)%(LoveDownload.Identity)')" SourceUrl="https://github.com/love2d/love/releases/download/11.5/%(LoveDownload.Identity)" DestinationFolder="$(BaseIntermediateOutputPath)download" SkipUnchangedFiles="false" />
+    <VerifyFileHash Condition="!Exists('$(BaseIntermediateOutputPath)%(LoveDownload.Identity)')" File="$(BaseIntermediateOutputPath)download\%(LoveDownload.Identity)" Hash="%(LoveDownload.Sha256)" />
+    <Move Condition="!Exists('$(BaseIntermediateOutputPath)%(LoveDownload.Identity)')" SourceFiles="$(BaseIntermediateOutputPath)download\%(LoveDownload.Identity)" DestinationFolder="$(BaseIntermediateOutputPath)" />
   </Target>
 
   <Target Name="PackageMod" AfterTargets="Build" DependsOnTargets="GetLove">
@@ -58,6 +63,8 @@
       <WatercraftFiles Include="$(ThirdParty)kenney-watercraft-kit\glTF\**\*;$(ThirdParty)kenney-watercraft-kit\License*.txt" />
     </ItemGroup>
     <Copy SourceFiles="@(LoveFiles)" DestinationFolder="$(KitFolder)lovec" />
+    <Copy SourceFiles="$(ThirdParty)love\more-licenses.txt" DestinationFolder="$(KitFolder)lovec" />
+    <Copy SourceFiles="$(BaseIntermediateOutputPath)$(LoveAppImage);$(KitFolder)lovec\license.txt;$(ThirdParty)love\more-licenses.txt" DestinationFolder="$(KitFolder)love-linux" />
     <Copy SourceFiles="@(BuilderFiles)" DestinationFolder="$(KitFolder)love\%(RecursiveDir)" />
     <Copy SourceFiles="@(VoxelFiles)" DestinationFolder="$(KitFolder)voxel-mod\%(RecursiveDir)" />
     <Copy SourceFiles="@(MegakitFiles)" DestinationFolder="$(KitFolder)scenery\megakit\%(RecursiveDir)" />

@@ -7,7 +7,9 @@ The race mod (its code, `mod.json`, the files in `assets/` and the course builde
 In the mod's package, `course-kit.zip` also holds what builds the 3D course. These parts keep their own licences, each in the
 part's folder there:
 
-- `lovec/`: LÖVE 11.5 by the LÖVE Development Team, zlib, with the libraries it uses (`license.txt`).
+- `lovec/`: LÖVE 11.5 by the LÖVE Development Team, zlib, with the libraries it uses (`license.txt`, and `more-licenses.txt` for
+  those LÖVE's own file doesn't list).
+- `love-linux/`: the same LÖVE for Linux, as its AppImage, with the same two licence files.
 - `voxel-mod/`: the Emerald voxel mod by Petya Bouianov, MIT (`LICENSE`, `THIRD_PARTY_NOTICES.md`).
 - `scenery/megakit/`: models from Quaternius's Stylized Nature MegaKit, CC0 (`License_Standard.txt`).
 - `scenery/avramania/`: models from Avramania's Nature & Terrain pack, CC0 (`License.txt`).

@@ -260,7 +260,7 @@ local function shoreBanks(cells)
   end
   if count > 0 then print(string.format('  %d shore tiles joined their banks', count)) end
 end
--- The map's cells in row order, so a pass over them gives the same result on every run (pairs() order isn't fixed)
+-- The map's cells in row order
 local function inOrder(cells)
   local list = {}
   for _, c in pairs(cells) do list[#list + 1] = c end

@@ -17,6 +17,35 @@ local ffi = require('ffi')
 -- The race mod reads these lines as they come, for the setup's progress
 io.stdout:setvbuf('no')
 
+-- pairs() has no fixed order, and some of what the mod and the builder make depends on it, so here it goes by the sorted
+-- keys: numbers first, then strings. That way every player's course is the same. A table with other keys, such as the mod's
+-- cells, keeps Lua's order; the loops over those give the same course in any order.
+local unordered = pairs
+function pairs(t)
+  local numbers, strings = {}, {}
+  for k in unordered(t) do
+    local kind = type(k)
+    if kind == 'number' then numbers[#numbers + 1] = k
+    elseif kind == 'string' then strings[#strings + 1] = k
+    else return unordered(t) end
+  end
+  table.sort(numbers)
+  table.sort(strings)
+  local count, n = #numbers, 0
+  for i = 1, #strings do numbers[count + i] = strings[i] end
+  return function()
+    -- A key the loop has cleared meanwhile is left out, as pairs() does
+    local k, v
+    repeat
+      n = n + 1
+      k = numbers[n]
+      if k == nil then return nil end
+      v = rawget(t, k)
+    until v ~= nil
+    return k, v
+  end
+end
+
 local function readFile(path)
   local f = io.open(path, 'rb')
   if not f then return nil end
