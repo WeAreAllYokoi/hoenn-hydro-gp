@@ -4,7 +4,7 @@
 -- where watercraft.lua puts them. The places come from a random generator seeded by the map's id, so every player's
 -- course is the same.
 -- scenery(m, cache, behaviors, ts, trees) returns {model -> {{x, y, z, height, degrees}, ...}} in the map's units (16 a
--- block), model paths relative to the course's output folder (CourseBuilder copies the models to scenery/).
+-- block), model paths relative to the course's output folder (the race mod puts the models in scenery/).
 
 local MK, AV = 'scenery/megakit/', 'scenery/avramania/mdvl_nature_'
 local WATERCRAFT = love.filesystem.load('watercraft.lua')()
@@ -99,6 +99,12 @@ return function(m, cache, ts, trees, id)
   -- '.' (which includes Mossdeep's shallow water) gets a low rock, mossy or plain, at its foot.
   local candidates = {}
   for _, p in ipairs(trees) do candidates[#candidates + 1] = {p[1], p[2], p[3]} end
+  -- The mod lists its trees in another order each time it runs, and the thinning and the random numbers go by the order
+  table.sort(candidates, function(p, q)
+    if p[3] ~= q[3] then return p[3] < q[3] end
+    if p[1] ~= q[1] then return p[1] < q[1] end
+    return p[2] < q[2]
+  end)
   for y = 0, m.height - 1 do for x = 0, m.width - 1 do
     local c = cache.cells[x .. ':' .. y]
     if c and c.shape and c.shape.kind == 'tree' then

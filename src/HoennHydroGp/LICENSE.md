@@ -1,9 +1,17 @@
 # Licence and credits
 
-Everything in this folder (the code, `mod.json` and the files in `assets/`) is licensed under the
+The race mod (its code, `mod.json`, the files in `assets/` and the course builder) is licensed under the
 [Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported licence](https://creativecommons.org/licenses/by-nc-sa/3.0/)
-([legal code](https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode)), like the rest of the repository (`LICENSE.md` at its
-top).
+([legal code](https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode)).
+
+In the mod's package, `course-kit.zip` also holds what builds the 3D course. These parts keep their own licences, each in the
+part's folder there:
+
+- `lovec/`: LÖVE 11.5 by the LÖVE Development Team, zlib, with the libraries it uses (`license.txt`).
+- `voxel-mod/`: the Emerald voxel mod by Petya Bouianov, MIT (`LICENSE`, `THIRD_PARTY_NOTICES.md`).
+- `scenery/megakit/`: models from Quaternius's Stylized Nature MegaKit, CC0 (`License_Standard.txt`).
+- `scenery/avramania/`: models from Avramania's Nature & Terrain pack, CC0 (`License.txt`).
+- `scenery/watercraft/`: models from Kenney's Watercraft Kit, CC0 (`License.txt`).
 
 ## Infinite Turbo Boat
 
@@ -24,4 +32,4 @@ The race, its steering, its bounce off walls and its clock, and the water and sk
 
 The mod ships no art from Pokémon Emerald. `CourseArt.cs` draws the course from the map around the racer, `Racer.cs` draws the
 player's own character on their water ride, and `Hud.cs` draws in the game's own window and font, all read from the player's game
-while the race runs.
+while the race runs. The 3D course is built from the player's game too, when they join a server.

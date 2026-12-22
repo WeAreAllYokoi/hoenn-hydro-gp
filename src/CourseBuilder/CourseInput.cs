@@ -8,16 +8,16 @@ namespace HoennHydroGp.CourseBuilder;
 /// Writes what the LÖVE builder (love/main.lua) reads: placed.lua (map id -> world x, y in blocks), maps/&lt;id&gt;.lua
 /// (layout), atlas/&lt;pair&gt;.lua with &lt;pair&gt;-under.png and &lt;pair&gt;-over.png (tileset pictures), and
 /// hud-font.png with hud-font.lua (the HUD's font: character -> glyph number, width). All of it
-/// comes from the game's data (<see cref="IGameData"/>), so the folder is never shared.
+/// comes from the player's game (<see cref="GameData"/>), so the folder is never shared.
 /// </summary>
-public static class CourseInput
+internal static class CourseInput
 {
-    public static void Write(IGameData data, IReadOnlyDictionary<string, int[]> placed, string folder)
+    public static void Write(GameData data, IReadOnlyDictionary<string, int[]> placed, string folder)
     {
         Directory.CreateDirectory(Path.Combine(folder, "maps"));
         Directory.CreateDirectory(Path.Combine(folder, "atlas"));
         var placedLua = new StringBuilder("return {\n");
-        var pairs = new Dictionary<string, (string Primary, string Secondary)>();
+        var pairs = new Dictionary<string, (Tileset Primary, Tileset Secondary)>();
         foreach (var (id, at) in placed)
         {
             placedLua.Append(CultureInfo.InvariantCulture, $"  {id} = {{x = {at[0]}, y = {at[1]}}},\n");
@@ -33,7 +33,7 @@ public static class CourseInput
         File.WriteAllText(Path.Combine(folder, "placed.lua"), placedLua.Append("}\n").ToString());
         foreach (var (pair, (primary, secondary)) in pairs)
         {
-            var a = new TilesetAtlas(data, primary, secondary);
+            var a = new TilesetAtlas(primary, secondary);
             var lua = new StringBuilder();
             lua.Append(CultureInfo.InvariantCulture, $"return {{cols = {TilesetAtlas.Columns}, rows = {TilesetAtlas.Rows}, mids = {{");
             lua.AppendJoin(',', a.Mids);
@@ -46,7 +46,7 @@ public static class CourseInput
         }
         // The HUD's font: the race's clock and place ("0:12.34", "1st/4")
         var (font, glyphs) = data.Font("0123456789:./stndrh");
-        File.WriteAllBytes(Path.Combine(folder, "hud-font.png"), font);
+        Png.Write(Path.Combine(folder, "hud-font.png"), font);
         var fontLua = new StringBuilder("return {\n");
         foreach (var (c, (glyph, width)) in glyphs)
             fontLua.Append(CultureInfo.InvariantCulture, $"  ['{c}'] = {{{glyph}, {width}}},\n");
@@ -55,7 +55,7 @@ public static class CourseInput
 }
 
 /// <summary>Writes an <see cref="ImageData"/> to a file as an 8-bit RGBA PNG, for LÖVE to load.</summary>
-public static class Png
+internal static class Png
 {
     public static void Write(string path, ImageData img)
     {

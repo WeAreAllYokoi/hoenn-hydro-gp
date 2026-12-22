@@ -5,34 +5,50 @@ through Routes 127 to 131. The race itself is Infinite Turbo Boat's, ported to C
 Emerald's map. The course is also built in 3D by the Emerald voxel mod's builder and dressed with free scenery models; so far
 that course is seen only in the viewer's test drive.
 
-Players don't prepare anything. The first time they join a server that runs the race, the mod builds the course on their PC from
-their own game and keeps it. That step isn't written yet: for now the course is built by hand during development, as below.
+Players don't prepare anything. The first time they join a server that runs the race, the launcher downloads the mod and has it
+build the course on their PC, from their own game, before the game opens. The mod keeps the course and builds it again only for
+another build of the game or another version of the mod.
 
 ## What's here
 
-- `src/HoennHydroGp/`: the race mod (the Infinite Turbo Boat port, the racer, the heads-up display).
-- `src/CourseBuilder/`: builds the course. C# writes the race's maps and tile pictures from the game's data, LÖVE 11.5 runs the voxel
-  mod's builder on them (`love/`), and the result is one mesh file per layer and map, plus where the scenery stands.
+- `src/HoennHydroGp/`: the race mod (the Infinite Turbo Boat port, the racer, the heads-up display, and the setup that builds the
+  course).
+- `src/CourseBuilder/`: the part of the mod that builds the course. C# writes the race's maps and tile pictures from the player's
+  game, LÖVE 11.5 runs the voxel mod's builder on them (`love/`), and the result is one mesh file per layer and map, plus where the
+  scenery stands.
 - `viewer/`: a Godot 4 viewer for the built course, with a test drive of the race. Its walls are the 3D course's, so it opens
   shallow water and low sea rocks that the in-game race treats as walls.
 - `third_party/`: the voxel mod and the scenery models, each with its own licence.
 
+## Building the mod
+
+The mod builds against two packages, `ADMG101.ModApi` and `EmeraldExpansion.Sdk`, from the ADMG-101 organization's GitHub
+Packages, which is private until release. Set `ADMG_PACKAGES_USER` to a GitHub user name that can read them and
+`ADMG_PACKAGES_TOKEN` to a personal access token (classic) of theirs with the `read:packages` scope. Then
+
+```text
+dotnet build src/HoennHydroGp -c Release
+```
+
+makes the mod's package, `src/HoennHydroGp/bin/Release/net10.0/package/water-race.zip`. It holds everything the setup needs, so a
+player installs nothing else: the builder, the voxel mod, the scenery's models and LÖVE, which the first build downloads from its
+GitHub release and checks. LÖVE is the Windows version, so the setup works on Windows only: on Linux it fails, and a player there
+can't join a server that runs the mod.
+
 ## Building the course (development)
 
-The builder reads the map data from a pokeemerald-expansion checkout and needs LÖVE 11.5's `lovec.exe`. First make the
-cache of tile pictures it reads (Python with Pillow):
+The setup also runs without the launcher. With the mod installed and turned on, ADMG-101's host runs it from a launch document,
+opening no window:
 
 ```text
-python src/CourseBuilder/export_tiles.py <pokeemerald-expansion> <cache folder>
+ADMG101.NativeHost --launch <launch document> --prepare-views
 ```
 
-Then build the course:
+It does nothing when the course is already built for the same game and mod version. After changing the builder, delete
+`mod_cache/water-race/prepared.json` from the document's user data folder first.
 
-```text
-dotnet run --project src/CourseBuilder -- <pokeemerald-expansion> <cache folder> third_party/voxel-mod src/CourseBuilder/course-maps.json <output folder> <lovec.exe> [map ids]
-```
-
-`src/CourseBuilder/course-maps.json` places each map of the course, in blocks; with no map ids, all of them are built.
+The course is then in `mod_cache/water-race/course` of the document's user data folder: that's the `<output folder>` below.
+`src/CourseBuilder/course-maps.json` places each of its maps, in blocks.
 
 ## Test drive
 
@@ -58,12 +74,12 @@ moment. L dives (A on the keyboard): for a second the racer is under, can't be a
 rules are `src/HoennHydroGp/RaceItems.cs`, on the items the battle royale shares (`Items.cs`), and the hits are in
 `BoatRace`. `COURSE_ITEMS_TEST=pickups`, `rivals`, `throw`, `hit` or `dive` makes the test pilot show one, for stills.
 
-The rings are `src/CourseBuilder/rings.json`, drawn with the Watercraft Kit's gates, which the course builder copies
-into the output folder (build the course again if it was built before the rings). The next five are drawn, the next one
-green; a ring counts from either side, in order, so a missed one means going back. To place them along a new line, drive
-it with `COURSE_RECORD=<file.csv>` set (each restart starts a new file), then `python viewer/rings_from_line.py
-<file.csv> <output folder> src/CourseBuilder/course-maps.json src/CourseBuilder/rings.json [map.png]` (the map needs
-Pillow). `src/CourseBuilder/line.csv` is the line the rings are placed from now.
+The rings are `src/CourseBuilder/rings.json`, drawn with the Watercraft Kit's gates, which the setup puts with the
+course. The next five are drawn, the next one green; a ring counts from either side, in order, so a missed one means
+going back. To place them along a new line, drive it with `COURSE_RECORD=<file.csv>` set (each restart starts a new
+file), then `python viewer/rings_from_line.py <file.csv> <output folder> src/CourseBuilder/course-maps.json
+src/CourseBuilder/rings.json [map.png]` (the map needs Pillow). `src/CourseBuilder/line.csv` is the line the rings are
+placed from now.
 
 The racer is drawn from `racer.png` in the output folder: the player's character on their water ride, as the in-game
 race builds it from their game. Run the in-game race once with `WATER_RACE_TEST` set, then
@@ -103,4 +119,4 @@ ends, and `ROYALE_PADLOG` prints the controllers found and each button pressed. 
 The race is **Infinite Turbo Boat** by Stephan van den Heuvel and Casey Banner (Global Game Jam 2015). The 3D course comes from the
 Emerald voxel mod by Petya Bouianov. Trees, flowers and grass are from Quaternius's Stylized Nature MegaKit; rocks, bushes,
 mushrooms and logs are from Avramania's Nature & Terrain pack; the boats, ships and rings are from Kenney's Watercraft Kit.
-Licences are in `LICENSE.md`.
+The setup runs the voxel mod in LÖVE. Licences are in `LICENSE.md`; LÖVE's own is in the mod's package.

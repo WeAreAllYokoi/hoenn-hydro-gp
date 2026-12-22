@@ -5,6 +5,7 @@
 using System.Runtime.CompilerServices;
 using ADMG101.ModApi;
 using ADMG101.ModApi.Guest;
+using ADMG101.ModApi.Views;
 using EmeraldExpansion.Sdk;
 
 namespace EmeraldExpansion.Mods.WaterRace;
@@ -87,6 +88,8 @@ public sealed class WaterRaceMod : IMod
     {
         _mod = mod;
         _game = ExpansionSdk.Attach(mod);
+        // The launcher builds the course with no game window open, so this is provided wherever the mod loads
+        mod.Provide<IViewPreparation>(new CoursePreparation(mod, _game));
         _main = _game.Symbols.Address("gMain");
         var main = _game.Layout.Struct("Main");
         _callback1 = (uint)main["callback1"].Offset;

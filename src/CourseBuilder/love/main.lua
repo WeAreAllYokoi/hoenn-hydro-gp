@@ -1,7 +1,8 @@
 -- Course builder: runs the Emerald voxel mod's scene builder on LuaJIT (LÖVE, no window) for each course map and writes
 -- what it made for Godot.
+-- The race mod runs it when it sets a player's PC up (src/HoennHydroGp/CoursePreparation.cs).
 -- usage: lovec <this folder> <voxel-mod folder> <input folder> <output folder> <map id>...
--- The input folder is written by CourseBuilder (C#) from the game's data: placed.lua (map id -> world x, y in blocks),
+-- The input folder is written by CourseInput.cs from the player's game: placed.lua (map id -> world x, y in blocks),
 -- maps/<id>.lua (layout) and atlas/<pair>.lua with <pair>-under.png and <pair>-over.png (tileset pictures).
 -- Output: <map id>.json lists the map's meshes in draw order; each mesh is <map id>-mesh<n>.bin (int32 vertex count,
 -- int32 index count, float32 vertices of 6 or 9 floats, int32 0-based indices). A model drawn at many places (trees)
@@ -12,6 +13,9 @@
 -- Everything comes from the game's data and is never shared.
 
 local ffi = require('ffi')
+
+-- The race mod reads these lines as they come, for the setup's progress
+io.stdout:setvbuf('no')
 
 local function readFile(path)
   local f = io.open(path, 'rb')

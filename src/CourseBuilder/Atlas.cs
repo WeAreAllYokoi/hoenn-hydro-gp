@@ -1,11 +1,18 @@
 namespace HoennHydroGp.CourseBuilder;
 
 /// <summary>An RGBA picture, 8 bits a channel, rows top to bottom.</summary>
-public sealed class ImageData(int width, int height)
+internal sealed class ImageData(int width, int height)
 {
     public int Width { get; } = width;
     public int Height { get; } = height;
     public byte[] Rgba { get; } = new byte[width * height * 4];
+
+    /// <summary>Makes a pixel this colour, opaque.</summary>
+    public void Set(int x, int y, (byte R, byte G, byte B) colour)
+    {
+        int at = (y * Width + x) * 4;
+        (Rgba[at], Rgba[at + 1], Rgba[at + 2], Rgba[at + 3]) = (colour.R, colour.G, colour.B, 255);
+    }
 }
 
 /// <summary>
@@ -15,10 +22,9 @@ public sealed class ImageData(int width, int height)
 /// in <see cref="Image"/>: the grey boulders in the sea and other pieces drawn on a covered tile's second layer.
 /// The slot of metatile id <c>mid</c> is <c>mid</c> itself.
 /// </summary>
-public sealed class TilesetAtlas
+internal sealed class TilesetAtlas
 {
     public const int Columns = 32, Rows = 32;
-    public string Pair { get; }
     public ImageData Image { get; } = new(Columns * 16, Rows * 16);
     public ImageData Over { get; } = new(Columns * 16, Rows * 16);
     /// <summary>Metatile ids that exist in this pair.</summary>
@@ -32,11 +38,8 @@ public sealed class TilesetAtlas
     /// </summary>
     public static readonly (byte R, byte G, byte B) ShallowWater = (120, 170, 235);
 
-    public TilesetAtlas(IGameData data, string primary, string secondary)
+    public TilesetAtlas(Tileset p, Tileset s)
     {
-        Pair = primary + "__" + secondary;
-        var p = data.Tileset("primary", primary);
-        var s = data.Tileset("secondary", secondary);
         // The GBA's palettes for a pair: 0-5 from the primary tileset, 6-12 from the secondary.
         var pals = new (byte R, byte G, byte B)[16][];
         for (int i = 0; i < 16; i++) pals[i] = i < 6 ? p.Palettes[i] : s.Palettes[i];
@@ -45,10 +48,9 @@ public sealed class TilesetAtlas
         {
             var ts = mid < 512 ? p : s;
             int m = mid % 512;
-            if (m >= ts.MetatileCount) continue;
             Mids.Add(mid);
-            Behaviors[mid] = m < ts.Attributes.Length ? ts.Attributes[m] & 0xFF : 0;
-            LayerTypes[mid] = m < ts.Attributes.Length ? ts.Attributes[m] >> 12 : 0;
+            Behaviors[mid] = (int)(ts.Attributes[m] & 0xFF);
+            LayerTypes[mid] = (int)(ts.Attributes[m] >> 12);
             int sx = mid % Columns * 16, sy = mid / Columns * 16;
             for (int layer = 0; layer < 2; layer++)
             {
@@ -64,16 +66,16 @@ public sealed class TilesetAtlas
                         for (int x = 0; x < 8; x++)
                         {
                             int v = ti < tiles.Length ? tiles[ti][(vf == 1 ? 7 - y : y) * 8 + (hf == 1 ? 7 - x : x)] : 0;
-                            int i = ((sy + q / 2 * 8 + y) * into.Width + sx + q % 2 * 8 + x) * 4;
+                            int px = sx + q % 2 * 8 + x, py = sy + q / 2 * 8 + y;
                             if (v == 0)
                             {
                                 // Colour 0 is transparent: the top layer shows what is under it, the bottom the backdrop.
-                                if (layer == 0) { into.Rgba[i] = backdrop.R; into.Rgba[i + 1] = backdrop.G; into.Rgba[i + 2] = backdrop.B; into.Rgba[i + 3] = 255; }
+                                if (layer == 0) into.Set(px, py, backdrop);
                                 continue;
                             }
                             var c = pals[pal][v];
                             if (Behaviors[mid] == 23 && Grey(c)) c = ShallowWater;
-                            into.Rgba[i] = c.R; into.Rgba[i + 1] = c.G; into.Rgba[i + 2] = c.B; into.Rgba[i + 3] = 255;
+                            into.Set(px, py, c);
                         }
                 }
             }
