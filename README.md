@@ -50,6 +50,23 @@ It does nothing when the course is already built for the same game and mod versi
 The course is then in `mod_cache/water-race/course` of the document's user data folder: that's the `<output folder>` below.
 `src/CourseBuilder/course-maps.json` places each of its maps, in blocks.
 
+## On a game server
+
+Players sign up with RACE in the Start menu, which only a game server's players have, and keep playing until enough are waiting.
+While they race, their game stands still where they were. So far the server only gathers the players: the race itself doesn't run
+there yet, so it ends when its time is up.
+
+The server's owner sets these in `settings/water-race.ini`, which the server writes when it first runs with the mod:
+
+| Setting | Default | What it does |
+|---|---|---|
+| Fewest racers | 2 | A race can start with this many, from 2 to 16. If it is more than Most racers, it counts for both. |
+| Most racers | 8 | A race starts at once when this many are waiting, up to 16. |
+| Wait for more | 60 | How many seconds a race waits for more, counted from when the fewest are waiting. |
+| Time to be free | 10 | How many seconds a race waits for a player who is in a battle or a menu. Then it starts without them, if enough others are ready, and they wait for the next. |
+
+`RACE_SECONDS=<whole seconds>` in the server's environment makes races shorter than their four minutes, for testing.
+
 ## Test drive
 
 ```text

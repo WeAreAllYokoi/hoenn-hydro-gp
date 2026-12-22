@@ -14,5 +14,17 @@
   "dependencies": [
     "emerald-expansion-sdk:^0.2.17"
   ],
+  "config_schema": {
+    "options": [
+      { "id": "fewest-racers", "name": "Fewest racers", "type": "Number", "min": 2, "max": 16, "step": 1, "default": 2,
+        "description": "A race can start with this many." },
+      { "id": "most-racers", "name": "Most racers", "type": "Number", "min": 2, "max": 16, "step": 1, "default": 8,
+        "description": "A race starts at once when this many are waiting." },
+      { "id": "wait-for-more", "name": "Wait for more", "type": "Number", "min": 0, "max": 600, "step": 1, "default": 60,
+        "description": "Seconds, counted from when the fewest are waiting." },
+      { "id": "time-to-be-free", "name": "Time to be free", "type": "Number", "min": 1, "max": 120, "step": 1, "default": 10,
+        "description": "Seconds a race waits for someone in a battle or a menu." }
+    ]
+  },
   "enabled_by_default": true
 }

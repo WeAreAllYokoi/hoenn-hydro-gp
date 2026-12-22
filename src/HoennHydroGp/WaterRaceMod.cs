@@ -5,14 +5,15 @@
 using System.Runtime.CompilerServices;
 using ADMG101.ModApi;
 using ADMG101.ModApi.Guest;
+using ADMG101.ModApi.Servers;
 using ADMG101.ModApi.Views;
 using EmeraldExpansion.Sdk;
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
 /// <summary>
-/// Runs the race as a screen of its own. Nothing starts it yet except a scripted test (<c>WATER_RACE_TEST</c>, then L in the
-/// overworld), because how players reach the race in an event isn't designed. START leaves it.
+/// Runs the race as a screen of its own. Only a scripted test starts it (<c>WATER_RACE_TEST</c>, then L in the overworld), and START
+/// leaves it. A game server's players sign up for a race with <see cref="RaceSignUps"/>.
 /// </summary>
 public sealed class WaterRaceMod : IMod
 {
@@ -90,6 +91,7 @@ public sealed class WaterRaceMod : IMod
         _game = ExpansionSdk.Attach(mod);
         // The launcher builds the course with no game window open, so this is provided wherever the mod loads
         mod.Provide<IViewPreparation>(new CoursePreparation(mod, _game));
+        mod.Provide<IServerMiniGamesUser>(new RaceSignUps(mod, _game));
         _main = _game.Symbols.Address("gMain");
         var main = _game.Layout.Struct("Main");
         _callback1 = (uint)main["callback1"].Offset;
