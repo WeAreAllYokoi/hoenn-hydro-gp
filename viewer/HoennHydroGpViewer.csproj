@@ -1,6 +1,6 @@
 <Project Sdk="Godot.NET.Sdk/4.7.2">
 
-  <!-- The course viewer's race test: the water race mod's Infinite Turbo Boat port, compiled as it is. -->
+  <!-- The viewer and the test drives: the race mod's own rules and views, compiled as they are. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
@@ -9,11 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\src\HoennHydroGp\BoatRace.cs" Link="Race\BoatRace.cs" />
-    <Compile Include="..\src\HoennHydroGp\Royale*.cs" LinkBase="Race" />
-    <Compile Include="..\src\HoennHydroGp\Items.cs" Link="Race\Items.cs" />
-    <Compile Include="..\src\HoennHydroGp\RaceItems.cs" Link="Race\RaceItems.cs" />
-    <Compile Include="..\src\HoennHydroGp\RacePilot.cs" Link="Race\RacePilot.cs" />
+    <Compile Include="..\src\HoennHydroGp\View\*.cs" LinkBase="View" />
+    <Compile Include="..\src\HoennHydroGp\BoatRace.cs;..\src\HoennHydroGp\*Items.cs;..\src\HoennHydroGp\Royale*.cs" LinkBase="Race" />
+    <Compile Include="..\src\HoennHydroGp\SharedRace.cs;..\src\HoennHydroGp\BuiltCourse.cs;..\src\HoennHydroGp\Race*.cs" Exclude="..\src\HoennHydroGp\RaceItems.cs;..\src\HoennHydroGp\RaceRound.cs;..\src\HoennHydroGp\RaceSignUps.cs;..\src\HoennHydroGp\RaceViewSource.cs;..\src\HoennHydroGp\RacerPicture.cs" LinkBase="Race" />
+    <PackageReference Include="ADMG101.ModApi" Version="0.1.22" />
+    <PackageReference Include="ADMG101.ModApi.Godot" Version="0.1.0" />
   </ItemGroup>
 
 </Project>

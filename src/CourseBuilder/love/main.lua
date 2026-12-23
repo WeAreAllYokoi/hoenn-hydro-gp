@@ -656,21 +656,6 @@ local function run(args)
   for k = 1, gw * gh do cells[k - 1] = grid[k] end
   writeFile(outRoot .. '/water.bin', ffi.string(ffi.new('int32_t[4]', gx, gy, gw, gh), 16) .. ffi.string(cells, gw * gh))
   for _, img in ipairs(imageList) do writeFile(outRoot .. '/' .. images[img], img:encode('png'):getString()) end
-  -- The HUD's font for the viewer, in Layout B's colours: white letters with Emerald's dark grey shadow over the picture.
-  -- The font's colour 1 (56, 56, 56) is the letter and colour 2 (216, 216, 216) its shadow; everything else is clear.
-  local font = loadImage(inRoot .. '/hud-font.png')
-  font:mapPixel(function(_, _, r, g, b)
-    local v = math.floor(r * 255 + .5)
-    if v == 56 and math.floor(b * 255 + .5) == 56 then return 1, 1, 1, 1 end
-    if v == 216 and math.floor(b * 255 + .5) == 216 then return 56 / 255, 56 / 255, 56 / 255, 1 end
-    return 0, 0, 0, 0
-  end)
-  writeFile(outRoot .. '/hud-font.png', font:encode('png'):getString())
-  local glyphs = assert(loadstring(assert(readFile(inRoot .. '/hud-font.lua'), 'missing hud-font.lua')))()
-  local parts = {}
-  for c, gw in pairs(glyphs) do parts[#parts + 1] = string.format('"%s": [%d, %d]', c, gw[1], gw[2]) end
-  table.sort(parts)
-  writeFile(outRoot .. '/hud-font.json', '{' .. table.concat(parts, ', ') .. '}\n')
   for _, s in ipairs(notes) do if not s:find('^load ') then print('  ' .. s) end end
   print(string.format('%d pictures, %d models placed %d times', #imageList, modelCount, copies))
 end

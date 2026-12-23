@@ -1,6 +1,8 @@
 // What the race's and the battle royale's HUDs draw alike, on the GBA's 240x160 grid: the boosts held as arrows, the dives
-// held as bubble slots and the Poké Balls held.
+// held as bubble slots and the Poké Balls held. Part of the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
 using Godot;
+
+namespace EmeraldExpansion.Mods.WaterRace.View;
 
 internal static class HudParts
 {

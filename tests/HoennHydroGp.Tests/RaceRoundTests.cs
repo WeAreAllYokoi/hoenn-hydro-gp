@@ -15,19 +15,19 @@ public class RaceRoundTests
     public void TheRaceBeginsOnceEveryoneCalledHasAnswered()
     {
         var race = Race("a", "b", "c");
-        Assert.True(race.TryJoin("a"));
-        Assert.True(race.TryJoin("b"));
+        Assert.True(race.TryJoin("a", Look("a")));
+        Assert.True(race.TryJoin("b", Look("b")));
         Assert.Equal(RaceState.Gathering, race.Now());
         race.Miss("c");
         Assert.Equal(RaceState.Racing, race.Now());
-        Assert.False(race.TryJoin("c"));
+        Assert.False(race.TryJoin("c", Look("c")));
     }
 
     [Fact]
     public void TooFewRacersCallsItOff()
     {
         var race = Race("a", "b");
-        Assert.True(race.TryJoin("a"));
+        Assert.True(race.TryJoin("a", Look("a")));
         race.Miss("b");
         Assert.Equal(RaceState.CalledOff, race.Now());
     }
@@ -49,6 +49,46 @@ public class RaceRoundTests
         Assert.Equal(RaceState.Over, race.Now());
         Assert.Equal([new MiniGameResult("a", null, "-----"), new MiniGameResult("b", null, "-----")], Assert.Single(_finished));
         Assert.Equal(_finished[0], race.Results);
+    }
+
+    [Fact]
+    public void TheCountdownWaitsForEveryWindow()
+    {
+        var race = Race("a", "b");
+        Join(race, "a", "b", show: false);
+        Assert.Equal(["a", "b"], race.Opening("b")!.Racers.Select(racer => racer.Name));
+        Assert.Equal(1, race.Opening("b")!.Me);
+        race.Show("a");
+        Frames(race, 50, "a", "b");
+        Assert.Equal(RacePhase.Waiting, race.Latest("a")!.Value.Phase);
+        race.Show("b");
+        Frames(race, 50, "a", "b");
+        Assert.Equal(RacePhase.Countdown, race.Latest("a")!.Value.Phase);
+    }
+
+    [Fact]
+    public void NobodyWaitsForTheWindowOfARacerWhoHasLeft()
+    {
+        var race = Race("a", "b");
+        Join(race, "a", "b", show: false);
+        race.Show("a");
+        _left.Add("b");
+        Frames(race, 2, "a");
+        Assert.Equal(RacePhase.Countdown, race.Latest("a")!.Value.Phase);
+    }
+
+    [Fact]
+    public void TheLastToCloseTheResultsEndsTheRound()
+    {
+        var race = Race("a", "b", "c");
+        Join(race, "a", "b", "c");
+        Assert.False(race.Close("a"));
+        _left.AddRange(["a", "b", "c"]);
+        Frames(race, 5, "a");
+        Assert.Equal(RaceState.Over, race.Now());
+        _left.Clear();
+        _left.Add("b");
+        Assert.True(race.Close("c"));
     }
 
     // A late race is any game's to run, so all of them try at the same moment
@@ -115,6 +155,8 @@ public class RaceRoundTests
         return [.. _left];
     }
 
+    private static RacerLook Look(string name) => new(name, RacerSprite.Empty, RacerSprite.Empty, RacerSprite.Empty, RacerSprite.Empty);
+
     private static void InterlockedMax(ref int most, int value)
     {
         for (int seen = most; value > seen; seen = most)
@@ -123,10 +165,15 @@ public class RaceRoundTests
         }
     }
 
-    private static void Join(RaceRound race, params string[] racers)
+    private static void Join(RaceRound race, params string[] racers) => Join(race, racers, show: true);
+
+    private static void Join(RaceRound race, string first, string second, bool show) => Join(race, [first, second], show);
+
+    private static void Join(RaceRound race, string[] racers, bool show)
     {
-        Assert.All(racers, racer => Assert.True(race.TryJoin(racer)));
+        Assert.All(racers, racer => Assert.True(race.TryJoin(racer, Look(racer))));
         Assert.Equal(RaceState.Racing, race.Now());
+        Array.ForEach(show ? racers : [], race.Show);
     }
 
     private static void Frames(RaceRound race, int frames, params string[] racers)

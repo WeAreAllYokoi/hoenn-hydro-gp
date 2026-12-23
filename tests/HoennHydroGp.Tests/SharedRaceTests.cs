@@ -105,6 +105,7 @@ public class SharedRaceTests
         Finish(race, 1);
         Assert.True(race.IsOver);
         Assert.Equal([(2, 1), (0, 2), (3, 2), (1, 4)], race.Results().Select(result => (result.Racer, result.Place ?? 0)));
+        Assert.Equal([2, 4, 1, 2], race.Snapshot().Racers.Select(racer => racer.Place));
         Assert.Equal(first, race.Results()[0].Frames);
     }
 

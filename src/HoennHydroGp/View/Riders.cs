@@ -1,24 +1,34 @@
-// How a racer or rider is drawn in the race's and the battle royale's tests: the picture upright on the water, Emerald's
-// surf bobbing, the wake, the boost and turbo effects, a hit's flash and splash, the spin-out and the dive. Also the thrown
-// Poké Balls, which both tests draw the same way.
+// How a racer or rider is drawn, in the race and in the battle royale: the picture upright on the water, Emerald's surf bobbing, the wake, the boost and turbo effects, a hit's flash and splash, the spin-out and the dive. Also the thrown
+// Poké Balls and the pickups. Part of the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
 using Godot;
+
+namespace EmeraldExpansion.Mods.WaterRace.View;
 
 /// <summary>A racer's pictures: from behind, each side, the front, and diving; each with a white flash for hits.</summary>
 internal sealed class RiderPictures
 {
     public required Texture2D Back, Left, Front, Right, Diver, Flash;
 
-    /// <summary>
-    /// The pictures for a racer whose picture from behind is <paramref name="back"/> (racer.png, from the player's game).
-    /// The other sides and the diver come from <paramref name="pictures"/> (royale_pictures.py); without them every side
-    /// is the picture from behind. <paramref name="tint"/> recolours them, for stand-in racers.
-    /// </summary>
-    public static RiderPictures Load(Image back, string pictures, Color? tint)
+    /// <summary>A racer's pictures as their game has them (<see cref="RacerLook"/>).</summary>
+    public static RiderPictures Of(RacerLook look)
     {
-        Image Side(string name) =>
-            pictures != "" && Godot.FileAccess.FileExists(pictures.PathJoin(name)) ? Image.LoadFromFile(pictures.PathJoin(name)) : (Image)back.Duplicate();
-        var b = Prepared((Image)back.Duplicate(), tint);
-        var diver = Side("diver.png");
+        var behind = Picture(look.Behind);
+        Image Side(RacerSprite side) => side.Pixels.Length > 0 ? Picture(side) : behind;
+        var left = Side(look.Left);
+        var right = (Image)left.Duplicate();
+        right.FlipX();
+        return Of(behind, left, Side(look.Front), right, Side(look.Diver), null);
+    }
+
+    // A racer whose game had no picture is a single clear pixel
+    private static Image Picture(RacerSprite sprite) => sprite.Pixels.Length > 0
+        ? Image.CreateFromData(sprite.Width, sprite.Height, false, Image.Format.Rgba8, sprite.ToRgba()) : Image.CreateEmpty(1, 1, false, Image.Format.Rgba8);
+
+    /// <summary>A racer's pictures. <paramref name="tint"/> recolors them, for stand-ins that all look alike.</summary>
+    public static RiderPictures Of(Image behind, Image left, Image front, Image right, Image diver, Color? tint)
+    {
+        var b = Prepared((Image)behind.Duplicate(), tint);
+        diver = (Image)diver.Duplicate();
         diver.Convert(Image.Format.Rgba8);
         // The diver's lower rows are under the water: faded into it
         int h = diver.GetHeight();
@@ -37,8 +47,8 @@ internal sealed class RiderPictures
             }
         return new RiderPictures
         {
-            Back = ImageTexture.CreateFromImage(b), Left = Texture(Side("surf-left.png"), tint), Front = Texture(Side("surf-front.png"), tint),
-            Right = Texture(Side("surf-right.png"), tint), Diver = ImageTexture.CreateFromImage(Tinted(diver, tint)),
+            Back = ImageTexture.CreateFromImage(b), Left = Texture((Image)left.Duplicate(), tint), Front = Texture((Image)front.Duplicate(), tint),
+            Right = Texture((Image)right.Duplicate(), tint), Diver = ImageTexture.CreateFromImage(Tinted(diver, tint)),
             Flash = ImageTexture.CreateFromImage(flash),
         };
     }
@@ -66,7 +76,7 @@ internal sealed class RiderPictures
 
 /// <summary>What a rider is doing this frame, as the picture shows it.</summary>
 internal readonly record struct RiderState(bool Visible, bool Diving, int SpinFrames, int SafeFrames, int Hits, bool HitNow, bool Fired,
-    bool Turbo, int BoostFrames, Color? Modulate = null);
+    bool Turbo, int BoostFrames, Color? Modulate = null, bool IsStill = false);
 
 /// <summary>One racer's picture and effects, added to <paramref name="parent"/>.</summary>
 internal sealed class RiderLook
@@ -78,7 +88,7 @@ internal sealed class RiderLook
     private readonly Sprite3D _sprite;
     private readonly CpuParticles3D _wake, _burst, _trail, _splash, _bubbles;
     private readonly MeshInstance3D _spray;
-    private int _flash;
+    private int _flash, _frame;
 
     public RiderLook(Node3D parent, RiderPictures pictures)
     {
@@ -111,11 +121,14 @@ internal sealed class RiderLook
         if (s.Diving) texture = _pictures.Diver;
         else if (s.SpinFrames > 0)
         {
-            int quarter = (EmeraldExpansion.Mods.WaterRace.BoatRace.SpinLength - s.SpinFrames) * 4 / EmeraldExpansion.Mods.WaterRace.BoatRace.SpinLength;
+            int quarter = (BoatRace.SpinLength - s.SpinFrames) * 4 / BoatRace.SpinLength;
             texture = quarter switch { 0 => _pictures.Back, 1 => _pictures.Left, 2 => _pictures.Front, _ => _pictures.Right };
         }
         if (s.HitNow) _flash = 12;
-        if (_flash > 0 && --_flash % 6 >= 3 && !s.Diving) texture = _pictures.Flash;
+        // The window can draw one of the race's frames more than once
+        if (_flash > 0 && frame != _frame) _flash--;
+        _frame = frame;
+        if (_flash % 6 >= 3 && !s.Diving) texture = _pictures.Flash;
         if (_sprite.Texture != texture)
         {
             _sprite.Texture = texture;
@@ -126,7 +139,7 @@ internal sealed class RiderLook
         float sink = s.Diving ? 4 : 0;
         _sprite.Position = ship + Vector3.Up * (0.5f + Bob(frame) * Scale - sink);
         _sprite.Scale = new Vector3(1, Upright(_sprite), 1);
-        _wake.Emitting = s.Visible && !s.Diving && s.SpinFrames == 0;
+        _wake.Emitting = s.Visible && !s.Diving && s.SpinFrames == 0 && !s.IsStill;
         _wake.Position = ship - forward * 2 + Vector3.Up * 0.6f;
         _wake.LookAt(_wake.Position - forward, Vector3.Up);
 
@@ -178,6 +191,13 @@ internal sealed class RiderLook
         var to = cam.GlobalPosition - sprite.GlobalPosition;
         float across = new Vector2(to.X, to.Z).Length();
         return Mathf.Min(2f, to.Length() / Mathf.Max(across, 0.01f));
+    }
+
+    /// <summary>Takes the racer's picture and effects away.</summary>
+    public void Hide()
+    {
+        _sprite.Visible = _spray.Visible = false;
+        _wake.Emitting = _trail.Emitting = _bubbles.Emitting = false;
     }
 
     /// <summary>Jumps the effects to where the racer is now (a restart).</summary>
@@ -328,16 +348,16 @@ internal sealed class RiderLook
     }
 }
 
-/// <summary>Thrown Poké Balls: the game's thrown-ball picture spinning through its three frames, trailing white sparks.</summary>
+/// <summary>Thrown Poké Balls: the game's own ball, closed, trailing white sparks.</summary>
 internal sealed class ThrownBallLooks(Node3D parent, Texture2D ball)
 {
     private readonly List<(Sprite3D Sprite, CpuParticles3D Trail)> _looks = [];
 
-    /// <summary>Shows a ball at each of <paramref name="balls"/> (where, and frames since thrown).</summary>
-    public void Place(IEnumerable<(Vector3 At, int Frames)> balls)
+    /// <summary>Shows a ball at each of <paramref name="balls"/>.</summary>
+    public void Place(IEnumerable<Vector3> balls)
     {
         int n = 0;
-        foreach (var (at, frames) in balls)
+        foreach (var at in balls)
         {
             if (n == _looks.Count)
             {
@@ -364,7 +384,6 @@ internal sealed class ThrownBallLooks(Node3D parent, Texture2D ball)
             }
             sprite.Visible = true;
             sprite.Position = at;
-            sprite.Frame = frames / 4 % 3;
             sparks.Position = at;
             sparks.Emitting = true;
         }
@@ -387,5 +406,75 @@ internal sealed class ThrownBallLooks(Node3D parent, Texture2D ball)
         g.SetColor(0, new Color(1, 1, 1, 0.9f));
         g.SetColor(1, new Color(1, 1, 1, 0));
         return g;
+    }
+}
+
+/// <summary>What floats on the water to pick up.</summary>
+internal static class PickupModels
+{
+    // A ring of foam on the water round something floating
+    internal static MeshInstance3D Foam(Vector3 at, float radius)
+    {
+        var mat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            AlbedoColor = new Color(1, 1, 1, 0.85f), CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        return new MeshInstance3D
+        {
+            Mesh = new TorusMesh { InnerRadius = radius - 1.2f, OuterRadius = radius, Rings = 32, RingSegments = 4, Material = mat },
+            Position = at + Vector3.Up * 0.6f, Scale = new Vector3(1, 0.15f, 1), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+    }
+
+    // A dive to pick up: a big see-through bubble bobbing on the water, with a ring of foam
+    public static Node3D DiveBubble()
+    {
+        var root = new Node3D();
+        var mat = new StandardMaterial3D
+        {
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0.47f, 0.72f, 0.97f, 0.7f),
+            Roughness = 0.1f, Metallic = 0.2f, RimEnabled = true, Rim = 0.6f,
+        };
+        root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 7, Height = 14, Material = mat }, Position = Vector3.Up * 8 });
+        root.AddChild(Foam(Vector3.Zero, 10));
+        return root;
+    }
+
+    // A Poké Ball to pick up: the thrown ball's picture, upright on the water, with a ring of foam
+    public static Node3D BallPickup(Texture2D ball)
+    {
+        var root = new Node3D();
+        root.AddChild(new Sprite3D
+        {
+            Texture = ball, Vframes = 3, PixelSize = 1f, Offset = new Vector2(0, 7), TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, Shaded = false, AlphaCut = SpriteBase3D.AlphaCutMode.Discard,
+        });
+        root.AddChild(Foam(Vector3.Zero, 9));
+        return root;
+    }
+
+    // A soft white glow behind a ball on the water, so it stands out
+    public static MeshInstance3D Glow()
+    {
+        var fade = new Gradient();
+        fade.SetColor(0, new Color(1, 1, 1, 0.3f));
+        fade.SetColor(1, new Color(1, 1, 1, 0));
+        var texture = new GradientTexture2D
+        {
+            Gradient = fade, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(1f, 0.5f),
+            Width = 64, Height = 64,
+        };
+        var mat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
+            AlbedoTexture = texture, NoDepthTest = false,
+        };
+        return new MeshInstance3D
+        {
+            Mesh = new QuadMesh { Size = new Vector2(18, 18), Material = mat }, Position = Vector3.Up * 7,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
     }
 }

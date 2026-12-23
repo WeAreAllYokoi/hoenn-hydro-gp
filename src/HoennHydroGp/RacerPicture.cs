@@ -1,5 +1,5 @@
-// The racer's picture: the player's own character surfing, seen from behind, on what they surf on in the overworld: their water ride
-// from expansion-cosmetics, or the game's surfing Pokémon. Every picture and color comes from the player's game at run time, so the
+// The racer's pictures: the player's own character surfing, on what they surf on in the overworld (their water ride from
+// expansion-cosmetics, or the game's surfing Pokémon), and diving. Every picture and color comes from the player's game at run time, so the
 // mod carries none of the game's art. Part of the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
 
 using ADMG101.ModApi.Guest;
@@ -7,7 +7,7 @@ using EmeraldExpansion.Sdk;
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
-/// <summary>Reads the racer's picture from a player's game, for a view that draws the racer itself.</summary>
+/// <summary>Reads how a racer looks from their own game, for a view that draws them itself.</summary>
 internal static class RacerPicture
 {
     /// <summary>The game functions <see cref="Read"/> calls, for the mod's <c>Functions.Require</c>.</summary>
@@ -17,10 +17,13 @@ internal static class RacerPicture
         "ADMG_GetPlayerCharacterPalette", "FindObjectEventPaletteByTag", "FldEff_SurfBlob", "DestroySprite",
     ];
 
-    private const int Size = 64, TileBytes = 32, Clear = -1;
+    private const int Size = 64, TileBytes = 32, Clear = -1, NameLength = 8;
 
-    // PLAYER_AVATAR_STATE_SURFING; ANIM_STD_FACE_NORTH, the picture from behind
-    private const uint Surfing = 3, FaceNorth = 1;
+    // PLAYER_AVATAR_STATE_SURFING and _UNDERWATER
+    private const uint Surfing = 3, Underwater = 4;
+
+    // ANIM_STD_FACE_SOUTH, _NORTH and _WEST: from the front, from behind and from the left
+    private const uint FaceSouth = 0, FaceNorth = 1, FaceWest = 2;
 
     // struct ObjectEventGraphicsInfo and SpriteTemplate in the game, which the SDK doesn't describe
     private const uint InfoPaletteTag = 2, InfoAnims = 0x18, InfoImages = 0x1C;
@@ -30,16 +33,40 @@ internal static class RacerPicture
     private const int Left = 16, BlobTop = 28, RiderAbove = 8;
 
     /// <summary>
-    /// The picture as 8-bit RGBA rows, trimmed to the pixels in use; empty when the game has none. Call it while the player is in
-    /// the overworld, on their game's thread.
+    /// The racer's name and pictures, each picture trimmed to the pixels in use. Call it while the player is in the overworld, on
+    /// their game's thread.
     /// </summary>
-    public static (byte[] Rgba, int Width, int Height) Read(GuestContext ctx, ExpansionGame game)
+    public static RacerLook Read(GuestContext ctx, ExpansionGame game)
+    {
+        uint[] facings = [FaceNorth, FaceWest, FaceSouth];
+        var pictures = facings.Select(_ => Blank()).ToArray();
+        DrawBlob(ctx, game, facings, pictures);
+        for (int i = 0; i < facings.Length; i++)
+        {
+            DrawRider(ctx, game, Surfing, facings[i], pictures[i]);
+        }
+
+        int[] diver = Blank();
+        DrawRider(ctx, game, Underwater, FaceNorth, diver);
+        return new RacerLook(Name(ctx, game), Trimmed(pictures[0]), Trimmed(pictures[1]), Trimmed(pictures[2]), Trimmed(diver));
+    }
+
+    private static string Name(GuestContext ctx, ExpansionGame game)
+    {
+        uint at = ctx.Read32(game.Symbols.Address("gSaveBlock2Ptr")) + (uint)game.Layout.Struct("SaveBlock2")["playerName"].Offset;
+        var text = game.Layout.StateLayout?.Text ?? throw new NotSupportedException("This build's text can't be read.");
+        return text.Decode((byte[])[.. Enumerable.Range(0, NameLength).Select(i => ctx.Read8(at + (uint)i))]);
+    }
+
+    private static int[] Blank()
     {
         var pixels = new int[Size * Size];
         Array.Fill(pixels, Clear);
-        DrawBlob(ctx, game, pixels);
-        DrawRider(ctx, game, pixels);
+        return pixels;
+    }
 
+    private static RacerSprite Trimmed(int[] pixels)
+    {
         int left = Size, top = Size, right = -1, bottom = -1;
         for (int i = 0; i < pixels.Length; i++)
         {
@@ -51,30 +78,26 @@ internal static class RacerPicture
 
         if (right < 0)
         {
-            return ([], 0, 0);
+            return RacerSprite.Empty;
         }
 
+        // Two palettes of 15 colors at most, so a color's number fits in a byte
+        var colors = pixels.Where(color => color != Clear).Distinct().Select(color => (ushort)color).ToArray();
         int width = right - left + 1, height = bottom - top + 1;
-        var rgba = new byte[width * height * 4];
-        for (int i = 0; i < width * height; i++)
+        var picture = new byte[width * height];
+        for (int i = 0; i < picture.Length; i++)
         {
             int color = pixels[(top + i / width) * Size + left + i % width];
-            if (color != Clear)
-            {
-                (rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3]) = (Widen(color), Widen(color >> 5), Widen(color >> 10), 255);
-            }
+            picture[i] = (byte)(color == Clear ? 0 : Array.IndexOf(colors, (ushort)color) + 1);
         }
 
-        return (rgba, width, height);
+        return new RacerSprite(width, height, colors, picture);
     }
 
-    // A 5-bit channel as 8 bits
-    private static byte Widen(int channel) => (byte)((channel & 31) * 255 / 31);
-
-    // The player's surfing picture from behind: a created character's own, or Brendan's or May's
-    private static void DrawRider(GuestContext ctx, ExpansionGame game, int[] pixels)
+    // The player's picture in one of the avatar's states: a created character's own, or Brendan's or May's
+    private static void DrawRider(GuestContext ctx, ExpansionGame game, uint state, uint facing, int[] pixels)
     {
-        uint graphicsId = game.Functions.Call(ctx, "GetPlayerAvatarGraphicsIdByStateId", Surfing).AsUInt32();
+        uint graphicsId = game.Functions.Call(ctx, "GetPlayerAvatarGraphicsIdByStateId", state).AsUInt32();
         uint info = game.Functions.Call(ctx, "ADMG_GetPlayerCharacterGraphicsInfo", graphicsId).AsUInt32();
         uint colors;
         if (info != 0)
@@ -87,13 +110,13 @@ internal static class RacerPicture
             colors = ctx.Read32(game.Functions.Call(ctx, "FindObjectEventPaletteByTag", ctx.Read16(info + InfoPaletteTag)).AsUInt32());
         }
 
-        var (data, height) = Frame(ctx, ctx.Read32(info + InfoAnims), ctx.Read32(info + InfoImages));
+        var (data, height) = Frame(ctx, ctx.Read32(info + InfoAnims), ctx.Read32(info + InfoImages), facing);
         Paint(ctx, pixels, data, height, colors, BlobTop - RiderAbove);
     }
 
     // The surfing Pokémon or the ride: the game makes the sprite it surfs on, which expansion-cosmetics turns into the player's
     // ride, and the racer takes its picture and colors before it goes
-    private static void DrawBlob(GuestContext ctx, ExpansionGame game, int[] pixels)
+    private static void DrawBlob(GuestContext ctx, ExpansionGame game, uint[] facings, int[][] pictures)
     {
         uint avatar = game.Symbols.Address("gPlayerAvatar"), arguments = game.Symbols.Address("gFieldEffectArguments");
         var sprite = game.Layout.Struct("Sprite");
@@ -109,15 +132,20 @@ internal static class RacerPicture
         uint blob = game.Symbols.Address("gSprites") + id * (uint)sprite.Size;
         uint slot = (uint)ctx.Read16(blob + (uint)sprite["oam"].Offset + 4) >> 12;
         uint colors = game.Symbols.Address("gPlttBufferUnfaded") + (256 + slot * 16) * 2;
-        var (data, height) = Frame(ctx, ctx.Read32(blob + (uint)sprite["anims"].Offset), ctx.Read32(blob + (uint)sprite["images"].Offset));
-        Paint(ctx, pixels, data, height, colors, BlobTop + 32 - height / 2 - 16);
+        uint anims = ctx.Read32(blob + (uint)sprite["anims"].Offset), images = ctx.Read32(blob + (uint)sprite["images"].Offset);
+        for (int i = 0; i < facings.Length; i++)
+        {
+            var (data, height) = Frame(ctx, anims, images, facings[i]);
+            Paint(ctx, pictures[i], data, height, colors, BlobTop + 32 - height / 2 - 16);
+        }
+
         game.Functions.Call(ctx, "DestroySprite", blob);
     }
 
-    // The picture an animation table shows facing north: its data and height, 32 wide
-    private static (uint Data, int Height) Frame(GuestContext ctx, uint anims, uint images)
+    // The picture an animation table shows facing one way: its data and height, 32 wide
+    private static (uint Data, int Height) Frame(GuestContext ctx, uint anims, uint images, uint facing)
     {
-        uint frame = ctx.Read16(ctx.Read32(anims + FaceNorth * 4));
+        uint frame = ctx.Read16(ctx.Read32(anims + facing * 4));
         uint size = ctx.Read16(images + 4);
         uint data = ctx.Read8(images + 6) != 0 ? ctx.Read32(images) + frame * size : ctx.Read32(images + frame * 8);
         return (data, (int)size * 2 / 32);

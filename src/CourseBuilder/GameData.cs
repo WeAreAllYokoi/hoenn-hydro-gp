@@ -1,4 +1,3 @@
-using ADMG101.ModApi.Guest;
 using EmeraldExpansion.Sdk;
 using EmeraldExpansion.Sdk.Maps;
 
@@ -28,7 +27,7 @@ internal sealed class MapLayout
 /// </summary>
 internal sealed record Tileset(string Name, byte[][] Tiles, (byte R, byte G, byte B)[][] Palettes, ushort[] Metatiles, uint[] Attributes);
 
-/// <summary>The course's maps, tilesets and font, read from the player's own game. Read it on the game's thread.</summary>
+/// <summary>The course's maps and tilesets, read from the player's own game. Read it on the game's thread.</summary>
 internal sealed class GameData(ExpansionGame game)
 {
     // The tilesets of the course's maps, under the names the voxel mod knows them by
@@ -36,10 +35,8 @@ internal sealed class GameData(ExpansionGame game)
     [
         ("gTileset_General", "general"), ("gTileset_Mossdeep", "mossdeep"), ("gTileset_EverGrande", "ever_grande"),
         ("gTileset_Pacifidlog", "pacifidlog"), ("gTileset_Cave", "cave"),
+        ("gTileset_Underwater", "underwater"),
     ];
-
-    // latin_normal.png's: 16 glyphs of 16 x 16 pixels a row, 512 in all. A glyph is four 8 x 8 tiles of 2 bits a pixel.
-    private const int Glyphs = 512, GlyphBytes = 64, GlyphsPerRow = 16, GlyphSize = 16;
 
     private readonly Dictionary<uint, Tileset> _tilesets = [];
 
@@ -60,42 +57,6 @@ internal sealed class GameData(ExpansionGame game)
             Secondary = Read(map.SecondaryTileset, secondary),
             Blocks = game.Maps.ReadCells(map),
         };
-    }
-
-    /// <summary>
-    /// Emerald's normal font for the race's HUD: its picture (16 x 16 glyph cells, 16 a row; the letter is grey 56 and its shadow
-    /// grey 216) and, for each character asked for, its glyph number and width in pixels.
-    /// </summary>
-    public (ImageData Picture, IReadOnlyDictionary<char, (int Glyph, int Width)> Glyphs) Font(string characters)
-    {
-        // tools/gbagfx/font.c's colours for the font's four
-        ReadOnlySpan<(byte R, byte G, byte B)> colours = [(0x90, 0xC8, 0xFF), (56, 56, 56), (216, 216, 216), (255, 255, 255)];
-        var picture = new ImageData(GlyphsPerRow * GlyphSize, Glyphs / GlyphsPerRow * GlyphSize);
-        uint glyphs = game.Symbols.Address("gFontNormalLatinGlyphs"), widths = game.Symbols.Address("gFontNormalLatinGlyphWidths");
-        for (int glyph = 0; glyph < Glyphs; glyph++)
-        {
-            for (int line = 0; line < GlyphBytes / 2; line++)
-            {
-                // A line of a tile is a halfword, its leftmost pixel in the top bits
-                int bits = Guest.Memory.Read16(glyphs + (uint)(glyph * GlyphBytes + line * 2)), tile = line / 8;
-                int left = glyph % GlyphsPerRow * GlyphSize + tile % 2 * 8;
-                int top = glyph / GlyphsPerRow * GlyphSize + tile / 2 * 8 + line % 8;
-                for (int x = 0; x < 8; x++)
-                {
-                    picture.Set(left + x, top, colours[bits >> (14 - x * 2) & 3]);
-                }
-            }
-        }
-
-        var found = new Dictionary<char, (int, int)>();
-        foreach (char c in characters.Distinct())
-        {
-            // The encoded text ends with the game's terminator
-            int glyph = game.Scripts.Encoding.EncodeText(c.ToString())[0];
-            found[c] = (glyph, Guest.Memory.Read8(widths + (uint)glyph));
-        }
-
-        return (picture, found);
     }
 
     private Tileset Read(uint address, TilesetArt art)
@@ -132,5 +93,5 @@ internal sealed class GameData(ExpansionGame game)
     }
 
     // A 5-bit channel as 8 bits, rounded down as in the decomp's palette files
-    private static byte Widen(int channel) => (byte)((channel & 31) * 255 / 31);
+    internal static byte Widen(int channel) => (byte)((channel & 31) * 255 / 31);
 }

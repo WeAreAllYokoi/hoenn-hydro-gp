@@ -2,8 +2,7 @@
 
 A boat race across Hoenn's sea for Pokémon Emerald Expansion's MMO servers, from Mossdeep City's south shore to the waterfall at
 Ever Grande City. The race itself is Infinite Turbo Boat's, ported to C#, and a game server runs it. The course is built in 3D by
-the Emerald voxel mod's builder and dressed with free scenery models. So far it's seen only in the viewer's test drive: players on
-a server race, but don't see the race yet.
+the Emerald voxel mod's builder and dressed with free scenery models, and the game window draws it with every racer's own character.
 
 Players don't prepare anything. The first time they join a server that runs the race, the launcher downloads the mod and has it
 build the course on their PC, from their own game, before the game opens. The mod keeps the course and builds it again only for
@@ -19,6 +18,8 @@ player's own game. Start with `src/HoennHydroGp/WaterRaceMod.cs`, which is short
 - **Run one game for everyone.** `SharedRace.cs` runs the whole race and knows nothing of the server or the running game, so it
   can be tested alone. `RaceRound.cs` connects it to the server.
 - **Do long work before the game opens.** `CoursePreparation.cs` builds the course while the launcher sets up the server's mods.
+- **Draw the mini-game in 3D.** `View/RaceView.cs` is what a player's game window draws, and `RaceWire.cs` is what the server tells
+  it. `RacePrediction.cs` moves the player's own boat before the server answers.
 - **Read maps and tilesets out of the game.** `src/CourseBuilder/GameData.cs` gets them through the SDK.
 
 It runs on our numbered builds of Emerald Expansion, build 47 now, and not on a hack you build yourself, which
@@ -28,7 +29,6 @@ run it.
 
 ### Not there yet
 
-- Players on a server race, but don't see the race. Only the viewer's test drive shows it.
 - The battle royale runs only in the viewer, against stand-ins.
 
 The mod is [CC BY-NC-SA 3.0](LICENSE.md), as the game it's ported from is: credit its authors, don't use it commercially, and
@@ -36,20 +36,19 @@ share what you build from it under the same licence. The folders in `third_party
 
 ## What's here
 
-- `src/HoennHydroGp/`: the race mod (the Infinite Turbo Boat port, the race a server runs, its sign-ups, and the setup that
-  builds the course).
+- `src/HoennHydroGp/`: the race mod (the Infinite Turbo Boat port, the race a server runs, its sign-ups, the view a
+  player's game window draws (`View/`), and the setup that builds the course).
 - `src/CourseBuilder/`: the part of the mod that builds the course. C# writes the race's maps and tile pictures from the player's
   game, LÖVE 11.5 runs the voxel mod's builder on them (`love/`), and the result is one mesh file per layer and map, plus where the
   scenery stands.
-- `viewer/`: a Godot 4 viewer for the built course, with a test drive of the race. Its walls are the 3D course's, as a
-  server's are.
+- `viewer/`: a Godot 4 viewer for the built course, and test drives of the race and the battle royale.
 - `tests/HoennHydroGp.Tests/`: tests of the race's rules, which need no game.
 - `third_party/`: the voxel mod and the scenery models, each with its own licence, and the licences LÖVE's own file leaves out.
 
 ## Building the mod
 
-The mod builds against two packages, `ADMG101.ModApi` and `EmeraldExpansion.Sdk`, from the ADMG-101 organization's GitHub
-Packages, which is private until release. Set `ADMG_PACKAGES_USER` to a GitHub user name that can read them and
+The mod builds against three packages, `ADMG101.ModApi`, `ADMG101.ModApi.Godot` and `EmeraldExpansion.Sdk`, from the ADMG-101
+organization's GitHub Packages, which is private until release, and against `GodotSharp` from nuget.org. Set `ADMG_PACKAGES_USER` to a GitHub user name that can read them and
 `ADMG_PACKAGES_TOKEN` to a personal access token (classic) of theirs with the `read:packages` scope. Then
 
 ```text
@@ -89,9 +88,10 @@ Players sign up with RACE in the Start menu, which only a game server's players 
 While they race, their game stands still where they were.
 
 The server runs the race: the boats, the walls, the items, the clock and the places. A player's PC sends only the buttons held.
-One racer's game runs the race inside its own frames, and another takes over if that one leaves, stops or runs slowly. Racers start in
-two columns, in the order of the last race's results. After 3, 2, 1 they pass the rings in order; the race ends when everyone
-still in it has finished, or after four minutes. Leaving takes a racer out, and one whose connection drops can come back.
+One racer's game runs the race inside its own frames, and another takes over if that one leaves, stops or runs slowly. A
+player's own boat moves on their PC at once, by the same rules, and is set right by the server's answers. Racers start in two
+columns, in the order of the last race's results. After 3, 2, 1 they pass the rings in order; the race ends when everyone still
+in it has finished, or after four minutes. Leaving takes a racer out, and one whose connection drops can come back.
 
 A server builds the course each time it starts, as a player's PC does at setup, and keeps only its walls. That adds several
 seconds to the start. If it fails, the server's log says why and the Start menu has no RACE.
@@ -114,34 +114,31 @@ For testing, `RACE_SECONDS=<whole seconds>` in the server's environment makes ra
 COURSE_RACE=drive godot --path viewer -- <output folder> src/CourseBuilder/course-maps.json <pictures folder> none
 ```
 
-Arrow keys steer, Z or Up is the engine, X brakes, Space fires a boost, Enter starts again and 1 to 4 change the camera.
-On a controller the left stick or the D-pad steers, A is the engine, B brakes, the right trigger fires a boost, Start
-starts again and Y changes the camera. Braking while steering is a drift: it turns harder the longer it's held.
+runs the race a server runs and the view a player sees, against seven stand-ins, with no server. `COURSE_RACE=pilot` lets a
+stand-in drive. Arrow keys steer, X accelerates, Z brakes, E fires a boost, S throws, A dives, V changes the camera and Enter
+starts again. On a controller: the left stick, A, B, the right trigger, the right and left shoulder buttons, Y and
+Menu. Braking while steering is a drift: it turns harder the longer it's held.
 
-Every three rings in a row earn a boost, up to three, shown as yellow arrows over the place; crossing a ring's line
-close beside it starts the count again. Three quick taps of the engine, or the boost button, use one boost, or, with all
-three held, the turbo. `COURSE_BOOST_TEST=boost`, `turbo` or `button` (a boost with the boost button) makes the test
-pilot fire one, for stills.
+Every three rings in a row earn a boost, up to three, shown as yellow arrows over the place; crossing a ring's line close beside it
+starts the count again. Three quick taps of the engine, or the boost button, use one boost, or, with all three held, the turbo.
 
-With `COURSE_PICTURES=<pictures folder>` set (the battle royale's pictures, made as below) the race has items and three
-stand-in racers (`COURSE_RIVALS` sets how many). Three Poké Balls and two dives float in the middle of rings picked at
-random; each moves to another ring after 20 seconds, and one taken comes back in another after 10. R throws a ball (S on
-the keyboard) at the nearest racer ahead in clear view, which homes in, or straight ahead if there's no one. A hit slows
-the racer for half a second, and hits close together stack; the third spins them out, then they can't be hit for a
-moment. L dives (A on the keyboard): for a second the racer is under, can't be aimed at or hit, and slows a little. The
-rules are `src/HoennHydroGp/RaceItems.cs`, on the items the battle royale shares (`Items.cs`), and the hits are in
-`BoatRace`. `COURSE_ITEMS_TEST=pickups`, `rivals`, `throw`, `hit` or `dive` makes the test pilot show one, for stills.
+Three Poké Balls and two dives float in the middle of rings picked at random; each moves to another ring after 20 seconds, and
+one taken comes back in another after 10. A throw goes to the nearest racer ahead in clear view, and homes in, or straight ahead
+if there's no one. A hit slows the racer for half a second, and hits close together stack; the third spins them out, then they
+can't be hit for a moment. A dive puts the racer under for a second: they can't be aimed at or hit, and slow a little. The rules
+are `src/HoennHydroGp/RaceItems.cs`, on the items the battle royale shares (`Items.cs`), and the hits are in `BoatRace`.
 
-The rings are `src/CourseBuilder/rings.json`, drawn with the Watercraft Kit's gates, which the setup puts with the
-course. The next five are drawn, the next one green; a ring counts from either side, in order, so a missed one means
-going back. To place them along a new line, drive it with `COURSE_RECORD=<file.csv>` set (each restart starts a new
-file), then `python viewer/rings_from_line.py <file.csv> <output folder> src/CourseBuilder/course-maps.json
-src/CourseBuilder/rings.json [map.png]` (the map needs Pillow). `src/CourseBuilder/line.csv` is the line the rings are
-placed from now.
+`viewer/RaceDrive.cs` lists the settings: the number of stand-ins, a delay as over the internet, a race that starts at a later ring,
+and pictures at set times.
 
-The racer is drawn from `racer.png` in the output folder: the player's character on their water ride, as the mod reads it
-from their game. Run the game once with the mod and `WATER_RACE_TEST` set and press L in the overworld, then
-`python viewer/racer_from_log.py <host log> <output folder>` writes it from the log. Without it the racer is a block.
+The rings are `src/CourseBuilder/rings.json`, drawn with the Watercraft Kit's gates, which the setup puts with the course. Up
+to the next five are drawn, fewer where the course turns back, and the next one is green; a ring counts from either side, in order, so a missed one means going back. A race
+starts at the fifth. To place them along a new line, drive it with `COURSE_RECORD=<file.csv>` set, then `python
+viewer/rings_from_line.py <file.csv> <output folder> src/CourseBuilder/course-maps.json src/CourseBuilder/rings.json [map.png]`
+(the map needs Pillow). `src/CourseBuilder/line.csv` is the line the rings are placed from now.
+
+Both test drives draw every racer as `racer.bin` in the output folder: a player's character, on what they surf on and diving. To
+write it, run the game with the mod and `WATER_RACE_TEST` set and press L in the overworld.
 
 ## Battle royale test drive
 

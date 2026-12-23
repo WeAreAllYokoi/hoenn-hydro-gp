@@ -23,7 +23,8 @@ internal sealed class RacePilot(IReadOnlyList<(float X, float Y)> rings, Func<in
     /// <summary>The ring it heads for next (rings.Count once it has passed them all).</summary>
     public int NextRing { get; private set; }
 
-    public void Restart() => (NextRing, _stuck, _coast) = (0, 0, 0);
+    /// <summary>Heads for ring <paramref name="ring"/>.</summary>
+    public void SkipTo(int ring) => (NextRing, _stuck, _coast) = (ring, 0, 0);
 
     public ushort Keys(RaceItems items, ItemRider me, int frame)
     {

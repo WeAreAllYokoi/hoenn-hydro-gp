@@ -10,7 +10,7 @@ namespace EmeraldExpansion.Mods.WaterRace;
 
 /// <summary>
 /// Makes the course a server races on. Which blocks are open follows from the 3D course's shapes, not from the game's maps alone, so
-/// the server runs the players' own setup (<see cref="CoursePreparation"/>) and its walls are theirs. It needs only the walls and
+/// the server builds it with the players' own setup (<see cref="CoursePreparation"/>) and its walls are theirs. It needs only the walls and
 /// deletes the rest.
 /// </summary>
 internal sealed class ServerCourse(Mod mod, ExpansionGame game, CoursePreparation preparation)
@@ -54,7 +54,7 @@ internal sealed class ServerCourse(Mod mod, ExpansionGame game, CoursePreparatio
         try
         {
             // aislop-ignore-next-line ai-slop/csharp-sync-over-async -- no players yet to hold up, and no synchronization context
-            preparation.PrepareAsync(context, new Progress<double>(), limit.Token).GetAwaiter().GetResult();
+            preparation.PrepareAsync(context, forView: false, new Progress<double>(), limit.Token).GetAwaiter().GetResult();
         }
         catch (OperationCanceledException error)
         {

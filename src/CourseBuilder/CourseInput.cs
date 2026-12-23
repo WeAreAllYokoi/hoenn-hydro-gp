@@ -6,8 +6,7 @@ namespace HoennHydroGp.CourseBuilder;
 
 /// <summary>
 /// Writes what the LÖVE builder (love/main.lua) reads: placed.lua (map id -> world x, y in blocks), maps/&lt;id&gt;.lua
-/// (layout), atlas/&lt;pair&gt;.lua with &lt;pair&gt;-under.png and &lt;pair&gt;-over.png (tileset pictures), and
-/// hud-font.png with hud-font.lua (the HUD's font: character -> glyph number, width). All of it
+/// (layout) and atlas/&lt;pair&gt;.lua with &lt;pair&gt;-under.png and &lt;pair&gt;-over.png (tileset pictures). All of it
 /// comes from the player's game (<see cref="GameData"/>), so the folder is never shared.
 /// </summary>
 internal static class CourseInput
@@ -44,13 +43,6 @@ internal static class CourseInput
             Png.Write(Path.Combine(folder, "atlas", pair + "-under.png"), a.Image);
             Png.Write(Path.Combine(folder, "atlas", pair + "-over.png"), a.Over);
         }
-        // The HUD's font: the race's clock and place ("0:12.34", "1st/4")
-        var (font, glyphs) = data.Font("0123456789:./stndrh");
-        Png.Write(Path.Combine(folder, "hud-font.png"), font);
-        var fontLua = new StringBuilder("return {\n");
-        foreach (var (c, (glyph, width)) in glyphs)
-            fontLua.Append(CultureInfo.InvariantCulture, $"  ['{c}'] = {{{glyph}, {width}}},\n");
-        File.WriteAllText(Path.Combine(folder, "hud-font.lua"), fontLua.Append("}\n").ToString());
     }
 }
 

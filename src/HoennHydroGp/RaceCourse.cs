@@ -59,12 +59,16 @@ internal readonly record struct Ring(float X, float Y, float Heading);
 /// </summary>
 internal sealed class RaceCourse
 {
-    private const float UnitsPerPixel = 2;
+    /// <summary>The course builder's units in one of the race's pixels.</summary>
+    public const float UnitsPerPixel = 2;
+
     private const int UnitsPerBlock = 16;
 
-    // The start on the course's long run south, in the builder's units: the middle of the start line, and the first ring after it.
-    // The course's rings before that one aren't part of a race
-    private const int LineX = 10690, LineZ = 3000, FirstRing = 4;
+    /// <summary>The middle of the start line, on the course's long run south, in the builder's units.</summary>
+    public const int LineX = 10690, LineZ = 3000;
+
+    // The first ring after the start line. The course's rings before it aren't part of a race
+    private const int FirstRing = 4;
 
     /// <summary>The way every racer faces at the start, in degrees.</summary>
     public const int StartDegrees = 180;

@@ -82,6 +82,50 @@ internal sealed class SharedRace
     /// <summary>How many of the race's rings a racer has passed.</summary>
     public int RingsPassed(int racer) => _racers[racer].Rings;
 
+    /// <summary>Puts a racer at ring <paramref name="ring"/> with the ones before it passed, <paramref name="behind"/> places back (for tests).</summary>
+    public void SkipTo(int racer, int ring, int behind)
+    {
+        var at = _course.Rings[ring];
+        var (sin, cos) = MathF.SinCos(at.Heading * MathF.PI / 180);
+        float back = 40 + 12 * (behind % 3);
+        _racers[racer].Rings = ring;
+        _racers[racer].Rider.Boat.Reset((int)(at.X - sin * back), (int)(at.Y + cos * back), (int)at.Heading);
+    }
+
+    /// <summary>
+    /// The race as its view shows it: each racer's place goes by their time once they've finished, shared as in <see cref="Results"/>,
+    /// then by the rings they've passed and how near they are to the next.
+    /// </summary>
+    public RaceFrame Snapshot()
+    {
+        var order = Enumerable.Range(0, _racers.Length).OrderBy(i => _racers[i].FinishedAt ?? int.MaxValue).ThenBy(i => _racers[i].Rider.IsOut)
+            .ThenByDescending(i => _racers[i].Rings).ThenBy(ToNextRing).ToList();
+        return new RaceFrame(IsOver ? RacePhase.Over : IsCountingDown ? RacePhase.Countdown : RacePhase.Racing, IsCountingDown ? _countdown : Frame,
+            [.. _racers.Select((racer, i) => Now(racer, (racer.FinishedAt is { } time ? order.FindIndex(j => _racers[j].FinishedAt == time) : order.IndexOf(i)) + 1))],
+            [.. _items.Pickups.Where(pickup => !pickup.Taken).Select(pickup => (pickup.Kind, _items.RingOf(pickup)))], [.. _items.Balls.Select(ball => (ball.X, ball.Y))]);
+    }
+
+    private RacerNow Now(Racer racer, int place)
+    {
+        var (rider, boat) = (racer.Rider, racer.Rider.Boat);
+        var doing = (rider.IsOut ? RacerDoing.Out : 0) | (rider.IsDiving ? RacerDoing.Diving : 0) | (boat.Turbo ? RacerDoing.Turbo : 0)
+            | (boat.Fired && !rider.IsOut ? RacerDoing.Fired : 0) | (_items.HitNow.Contains(rider.Id) ? RacerDoing.HitNow : 0);
+        return new RacerNow(boat.Ship.X, boat.Ship.Z, boat.CameraDegrees, boat.AngleOffset, doing, boat.BoostFrames, boat.SpinFrames, boat.SafeFrames, boat.Hits,
+            racer.Rings, place, racer.FinishedAt ?? 0);
+    }
+
+    private float ToNextRing(int racer)
+    {
+        if (_racers[racer].Rings == _course.Rings.Count)
+        {
+            return 0;
+        }
+
+        var ring = _course.Rings[_racers[racer].Rings];
+        var (x, y) = _racers[racer].Rider.At;
+        return (x - ring.X) * (x - ring.X) + (y - ring.Y) * (y - ring.Y);
+    }
+
     /// <summary>Takes a racer out of the race. One who has finished keeps their place.</summary>
     public void Leave(int racer) => _racers[racer].Rider.IsOut = true;
 

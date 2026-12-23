@@ -9,6 +9,7 @@
 // the circle, diving, a Poké Ball on its way, a hit, out, Electrode thrown, a boost picked up, a ram, the round over), then
 // the window closes when the round ends. ROYALE_PADLOG: prints the controllers found and each button pressed.
 using EmeraldExpansion.Mods.WaterRace;
+using EmeraldExpansion.Mods.WaterRace.View;
 using Godot;
 
 public partial class RoyaleView : Node3D
@@ -74,7 +75,7 @@ public partial class RoyaleView : Node3D
             foreach (int pad in Input.GetConnectedJoypads()) GD.Print($"controller {pad}: {Input.GetJoyName(pad)} ({Input.GetJoyGuid(pad)})");
         for (int i = 0; i < riders; i++) _pilots.Add(i == 0 && !pilot ? null : new RoyalePilot(seed + i + 1));
 
-        var looks = RiderPictures.Load(Image.LoadFromFile(folder.PathJoin("racer.png")), pictures, null);
+        var looks = RiderPictures.Of(RaceOpening.Unpack(System.IO.File.ReadAllBytes(folder.PathJoin("racer.bin"))).Racers[0]);
         for (int i = 0; i < riders; i++) _riders.Add(new RiderLook(this, looks));
         var ball = Image.LoadFromFile(pictures.PathJoin("ball.png"));
         _ballTexture = ImageTexture.CreateFromImage(ball);
@@ -84,8 +85,8 @@ public partial class RoyaleView : Node3D
         {
             var node = pickup.Kind switch
             {
-                PickupKind.Dive => RoyaleModels.DiveBubble(),
-                PickupKind.Ball => RoyaleModels.BallPickup(_ballTexture),
+                PickupKind.Dive => PickupModels.DiveBubble(),
+                PickupKind.Ball => PickupModels.BallPickup(_ballTexture),
                 PickupKind.Electrode => RoyaleModels.ElectrodeInBubble(_electrode),
                 _ => RoyaleModels.BoostPickup(),
             };
@@ -256,8 +257,8 @@ public partial class RoyaleView : Node3D
 
     private void PlaceThrown(Royale round)
     {
-        // Thrown balls, spinning through the ball's three frames
-        _thrown?.Place(round.Balls.Select(b => (World(b.X, b.Y) + Vector3.Up * 10, b.Frames)));
+        // Thrown balls
+        _thrown?.Place(round.Balls.Select(b => World(b.X, b.Y) + Vector3.Up * 10));
         // Thrown Electrode, flying or floating where it landed
         while (_thrownElectrodes.Count < round.Electrodes.Count)
         {

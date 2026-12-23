@@ -26,7 +26,11 @@ internal sealed class CoursePreparation(Mod mod, ExpansionGame game) : IViewPrep
     // How far along the setup is once the maps are written, and once the last map is built
     private const double MapsWritten = 0.15, MapsBuilt = 0.95;
 
-    public async Task PrepareAsync(ViewPreparationContext context, IProgress<double> progress, CancellationToken cancellation)
+    public Task PrepareAsync(ViewPreparationContext context, IProgress<double> progress, CancellationToken cancellation) =>
+        PrepareAsync(context, forView: true, progress, cancellation);
+
+    /// <summary>Builds the course, and what only a player's view needs besides when <paramref name="forView"/>.</summary>
+    public async Task PrepareAsync(ViewPreparationContext context, bool forView, IProgress<double> progress, CancellationToken cancellation)
     {
         string course = Path.Combine(context.CacheFolder, CourseFolder), work = Path.Combine(context.CacheFolder, WorkFolder);
         Remove(work);
@@ -39,14 +43,28 @@ internal sealed class CoursePreparation(Mod mod, ExpansionGame game) : IViewPrep
             // The game is read before anything is awaited, so that this stays on the thread the host called it on
             var maps = JsonSerializer.Deserialize<Dictionary<string, int[]>>(mod.ReadFile(Maps))
                 ?? throw new InvalidDataException($"{Maps} holds no maps.");
-            CourseInput.Write(new GameData(game), maps, Path.Combine(work, "input"));
+            var data = new GameData(game);
+            CourseInput.Write(data, maps, Path.Combine(work, "input"));
+            if (forView)
+            {
+                CourseInput.Write(data, BuiltCourse.Underwater, Path.Combine(work, "input-underwater"));
+                ViewPictures.Write(game, Path.Combine(course, BuiltCourse.PicturesFolder));
+                Directory.CreateDirectory(Path.Combine(course, BuiltCourse.UnderwaterFolder));
+            }
+
             progress.Report(MapsWritten / 2);
             cancellation.ThrowIfCancellationRequested();
 
             await UnpackAsync(work, course, cancellation).ConfigureAwait(false);
 
             progress.Report(MapsWritten);
-            await BuildAsync(work, [.. maps.Keys], progress, cancellation).ConfigureAwait(false);
+            string love = await LoveAsync(work, cancellation).ConfigureAwait(false);
+            await BuildAsync(love, work, "input", CourseFolder, maps.Keys, progress, cancellation).ConfigureAwait(false);
+            if (forView)
+            {
+                await BuildAsync(love, work, "input-underwater", $"{CourseFolder}/{BuiltCourse.UnderwaterFolder}", BuiltCourse.Underwater.Keys, new Progress<double>(), cancellation).ConfigureAwait(false);
+            }
+
             finished = true;
             progress.Report(1);
         }
@@ -82,18 +100,22 @@ internal sealed class CoursePreparation(Mod mod, ExpansionGame game) : IViewPrep
 
     // Runs love/main.lua on the maps. LÖVE's Lua opens files by the PC's own code page, so a player whose user name has other
     // letters needs it to run from the work folder, with every path given from there.
-    private async Task BuildAsync(string work, string[] maps, IProgress<double> progress, CancellationToken cancellation)
+    private static async Task BuildAsync(string love, string work, string input, string output, IEnumerable<string> maps, IProgress<double> progress,
+        CancellationToken cancellation)
     {
-        string love = OperatingSystem.IsWindows() ? Path.Combine(work, "lovec", "lovec.exe") : await UnpackLinuxLoveAsync(work, cancellation).ConfigureAwait(false);
+        string[] ids = [.. maps];
         int built = 0;
-        await RunAsync("The course builder", love, work, ["love", "voxel-mod", "input", "../" + CourseFolder, .. maps], line =>
+        await RunAsync("The course builder", love, work, ["love", "voxel-mod", input, "../" + output, .. ids], line =>
         {
             if (line.Contains(": built in ", StringComparison.Ordinal))
             {
-                progress.Report(MapsWritten + (MapsBuilt - MapsWritten) * ++built / maps.Length);
+                progress.Report(MapsWritten + (MapsBuilt - MapsWritten) * ++built / ids.Length);
             }
         }, cancellation).ConfigureAwait(false);
     }
+
+    private static async Task<string> LoveAsync(string work, CancellationToken cancellation) => OperatingSystem.IsWindows()
+        ? Path.Combine(work, "lovec", "lovec.exe") : await UnpackLinuxLoveAsync(work, cancellation).ConfigureAwait(false);
 
     // LÖVE's Linux version is one AppImage file. Run as it is, it needs FUSE 2, which newer Linux systems leave out, so it
     // unpacks itself first and its start script is run from the folder that makes.

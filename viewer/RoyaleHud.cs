@@ -4,6 +4,7 @@
 // race shows them and Electrode held over those, Poké Balls and dives held bottom right. Before the round starts, the
 // countdown (3, 2, 1, then GO!) in white, four times the letters' size, at the top in the middle.
 // Out of the round: the place, and B to leave.
+using EmeraldExpansion.Mods.WaterRace.View;
 using Godot;
 
 public partial class RoyaleHud : Control

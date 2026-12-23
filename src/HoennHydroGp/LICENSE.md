@@ -32,5 +32,5 @@ The race, its steering and its bounce off walls come from **Infinite Turbo Boat*
 
 ## The game's own art
 
-The mod ships no art from Pokémon Emerald. The 3D course is built from a player's own game when they join a
-server, and `RacerPicture.cs` reads the player's character on their water ride from it.
+The mod ships no art from Pokémon Emerald. The 3D course and the race's letters, windows and Poké
+Balls are made from a player's own game when they join a server, and `RacerPicture.cs` reads each player's character from theirs.

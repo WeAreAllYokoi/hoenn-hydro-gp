@@ -1,10 +1,12 @@
 // How a game server's players reach the race: RACE in the Start menu, the wait for enough racers, and the game standing still while
-// its player races. Part of the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
+// its player's window shows the race. Part of the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
 
 using System.Runtime.CompilerServices;
 using ADMG101.ModApi;
 using ADMG101.ModApi.Guest;
+using ADMG101.ModApi.Presentation;
 using ADMG101.ModApi.Servers;
+using ADMG101.ModApi.Views;
 using EmeraldExpansion.Sdk;
 using EmeraldExpansion.Sdk.Scripts;
 
@@ -14,11 +16,18 @@ namespace EmeraldExpansion.Mods.WaterRace;
 /// The Start menu's RACE option, on a game server only. The server's <see cref="IServerMiniGames"/> calls players once enough are
 /// waiting; each answers at the next moment their game is idle in the field, so nobody is taken out of a battle, a menu or a script.
 /// While they race, a script holds their game where they stood: they can't walk, and no wild Pokémon or trainer finds them. Their
-/// games then run the race between them (<see cref="RaceRound"/>), and the server is given its results.
+/// games then run the race between them (<see cref="RaceRound"/>), each tells its player's window how it goes, and the server is given
+/// its results.
 /// </summary>
-internal sealed class RaceSignUps : IServerMiniGamesUser
+internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
 {
     private const string Answer = "VAR_RESULT";
+
+    /// <summary>The race's view, on a player's PC.</summary>
+    public static readonly ModKey View = ModKey.Parse("water-race:race");
+
+    // The race's name on the Controls page
+    private const string Title = "RACE";
 
     // How long a player's game may be busy once their race has begun before it goes on without them, in frames
     private const int LongestBusy = 60;
@@ -29,6 +38,25 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
 
     // A RACE chosen just before a race runs right after it, sooner than anyone could open the menu again, in frames
     private const int SoonestMenu = 10;
+
+    // From a racer's finish, or the race's end, until their view lists the results: the waterfall, the dive and the fades, in frames.
+    // Until then A doesn't close them, since a racer finishes with it held
+    private const int BeforeResults = 240;
+
+    // How long the last results stay by themselves, in frames
+    private const int ResultsStay = 600;
+
+    // A frame of the race goes out again after this many frames though it is the same one, for a window that has just come back
+    private const int SendAgain = 30;
+
+    // How a player's race goes on, as the race script reads it
+    private enum Going : uint
+    {
+        Done,
+        On,
+        Left,
+        NotShown,
+    }
 
     // What the mod keeps for one player's game: a game server runs many at once
     private sealed class Player
@@ -41,6 +69,16 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
         public int BusyFrames;
         public int UnknownFrames;
         public int FramesSinceRace = SoonestMenu;
+
+        // The race's view
+        public bool HasView;
+        public LeaveQuestion Leaving;
+        public bool IsTilted;
+        public bool HasClosed;
+        public Going Ending = Going.On;
+        public int SceneFrames, ResultsFrames;
+        public object? Sent;
+        public int SentAgo;
     }
 
     private readonly ConditionalWeakTable<object, Player> _players = [];
@@ -49,8 +87,8 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
     private readonly Mod _mod;
     private readonly ServerCourse _course;
     private readonly StartMenuOption _option;
-    private readonly uint _heldKeys;
     private IServerMiniGames? _server;
+    private IGameViews? _views;
     private RaceRules? _rules;
 
     // The accounts of the last race's racers, the winner first: the next race's grid
@@ -59,7 +97,6 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
     public RaceSignUps(Mod mod, ExpansionGame game, ServerCourse course)
     {
         (_mod, _game, _course) = (mod, game, course);
-        _heldKeys = game.Symbols.Address("gMain") + (uint)game.Layout.Struct("Main")["heldKeysRaw"].Offset;
         _option = game.StartMenu.Add("RACE", OpenMenu);
         _option.IsVisible = false;
         DefineScripts(game.Scripts);
@@ -68,6 +105,11 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
     private IServerMiniGames Server => _server ?? throw new InvalidOperationException("Only a game server has races.");
 
     private Player Me => _players.GetValue(Guest.Machine.Current, _ => new Player());
+
+    private IGameViews Views => _views ?? throw new InvalidOperationException("Only a game server has views.");
+
+    /// <inheritdoc/>
+    public void Attach(IGameViews views) => _views = views;
 
     /// <inheritdoc/>
     public void Use(IServerMiniGames games)
@@ -122,13 +164,22 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
             .End());
 
         // Nothing walks or finds the player while a script holds the field, so the race is one
-        var isRacing = scripts.Native("is-racing", call => call.SetVar(Answer, IsStillRacing() ? 1u : 0u));
+        var isRacing = scripts.Native("is-racing", call => call.SetVar(Answer, (uint)Go()));
         scripts.Define("race", s => s
             .LockAll()
             .Mark(s.Label("racing"))
             .Delay(1)
             .CallNative(isRacing)
-            .GotoIf(Answer, Comparison.Equal, 1, s.Label("racing"))
+            .GotoIf(Answer, Comparison.Equal, (int)Going.On, s.Label("racing"))
+            .GotoIf(Answer, Comparison.Equal, (int)Going.Left, s.Label("left"))
+            .GotoIf(Answer, Comparison.Equal, (int)Going.NotShown, s.Label("not-shown"))
+            .Goto(s.Label("done"))
+            .Mark(s.Label("left"))
+            .MsgBox("You left the RACE.", MessageBox.Default)
+            .Goto(s.Label("done"))
+            .Mark(s.Label("not-shown"))
+            .MsgBox("The RACE couldn’t be shown.", MessageBox.Default)
+            .Mark(s.Label("done"))
             .ReleaseAll()
             .End());
     }
@@ -140,7 +191,11 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
         me.FramesSinceRace = me.IsRacing ? 0 : Math.Min(me.FramesSinceRace + 1, SoonestMenu);
         if (me.IsRacing)
         {
-            me.Race?.Frame(Account, HeldKeys());
+            if (me.Race is { } race)
+            {
+                Drive(me, race);
+            }
+
             return;
         }
 
@@ -190,7 +245,7 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
             me.BusyFrames = 0;
             _game.RunAtFieldBoundary(context =>
             {
-                if (me.Race == race && race.TryJoin(Account))
+                if (me.Race == race && race.TryJoin(Account, RacerPicture.Read(context, _game)))
                 {
                     me.IsRacing = true;
                     _game.Scripts.Run(context, "race");
@@ -208,12 +263,85 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
 
     private string Account => Server.Account ?? throw new InvalidOperationException("Only a player's game can race.");
 
-    // The keys the player holds, as the race has them: R throws, L dives, and the rest are the race's own already
-    private ushort HeldKeys()
+    // A frame of a racing player's game: their window is shown the race, and the race gets their controls
+    private void Drive(Player me, RaceRound race)
     {
-        const ushort r = 0x100, l = 0x200, same = BoatRace.KeyA | BoatRace.KeyB | BoatRace.KeyLeft | BoatRace.KeyRight;
-        ushort held = Guest.Memory.Read16(_heldKeys);
-        return (ushort)(held & same | ((held & r) != 0 ? RaceItems.KeyThrow : 0) | ((held & l) != 0 ? RaceItems.KeyDive : 0));
+        if (!me.HasView)
+        {
+            if (race.Opening(Account) is { } opening)
+            {
+                Views.Open(new ViewOpening(View, Title, RaceControls.Named, opening.Pack(), NativeLayers.None));
+                me.HasView = true;
+            }
+
+            return;
+        }
+
+        switch (Views.Status)
+        {
+            case ViewStatus.Shown:
+                race.Show(Account);
+                break;
+            case ViewStatus.CantShow:
+                me.Ending = Going.NotShown;
+                return;
+        }
+
+        var controls = Views.Controls;
+        var latest = race.Latest(Account);
+        bool isIn = latest is not { Now.Doing: var doing, Phase: var phase } || phase != RacePhase.Over && !doing.HasFlag(RacerDoing.Out);
+        if (isIn)
+        {
+            Ask(me, controls);
+        }
+        else
+        {
+            me.Leaving = LeaveQuestion.None;
+            WatchResults(me, controls, latest!.Value.Phase == RacePhase.Over);
+        }
+
+        race.Frame(Account, isIn && me.Leaving == LeaveQuestion.None ? RaceControls.Keys(controls) : (ushort)0, Views.ControlsNumber);
+        if (race.Latest(Account) is { } shot && (!ReferenceEquals(shot.Shot, me.Sent) || ++me.SentAgo >= SendAgain))
+        {
+            (me.Sent, me.SentAgo) = (shot.Shot, 0);
+            Views.Send(shot.Pack(me.Leaving));
+        }
+    }
+
+    // "Leave the RACE?" with YES and NO, as the game asks: up and down move between them, A answers, and B means NO. The view only
+    // draws it, and the boat drifts on meanwhile
+    private static void Ask(Player me, ViewControls controls)
+    {
+        bool isTilted = Math.Abs(controls.LeftStick.Y) > 0.5f, moved = isTilted && !me.IsTilted;
+        me.IsTilted = isTilted;
+        if (me.Leaving == LeaveQuestion.None)
+        {
+            me.Leaving = controls.Presses(ViewButtons.Start) > 0 ? LeaveQuestion.Yes : LeaveQuestion.None;
+        }
+        else if (controls.Presses(ViewButtons.Right | ViewButtons.Start) > 0)
+        {
+            me.Leaving = LeaveQuestion.None;
+        }
+        else if (controls.Presses(ViewButtons.Bottom) > 0)
+        {
+            (me.Ending, me.Leaving) = (me.Leaving == LeaveQuestion.Yes ? Going.Left : Going.On, LeaveQuestion.None);
+        }
+        else if (moved)
+        {
+            me.Leaving = me.Leaving == LeaveQuestion.Yes ? LeaveQuestion.No : LeaveQuestion.Yes;
+        }
+    }
+
+    // A closes the results once they show; the last ones close by themselves
+    private static void WatchResults(Player me, ViewControls controls, bool isOver)
+    {
+        if (++me.SceneFrames <= BeforeResults)
+        {
+            return;
+        }
+
+        me.ResultsFrames += isOver ? 1 : 0;
+        me.HasClosed = controls.Presses(ViewButtons.Bottom) > 0 || me.ResultsFrames > ResultsStay;
     }
 
     // The last race's order, then whoever wasn't in it
@@ -230,28 +358,38 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
         _mod.Log.Info($"Race {round.Id}: {string.Join(", ", racers)}.");
     }
 
-    // The race script asks this each frame: false gives the player their game back
-    private bool IsStillRacing()
+    // The race script asks this each frame, and gives the player their game back once it isn't On
+    private Going Go()
     {
         var me = Me;
         if (me.Race is not { } race || Server.Round is not { } round)
         {
             Free(me);
-            return false;
+            return Going.Done;
         }
 
-        switch (race.Now())
+        if (race.Now() == RaceState.CalledOff)
         {
-            case RaceState.CalledOff:
-                WaitAgain(me);
-                return false;
-            case RaceState.Over:
-                Server.End(round, race.Results);
-                Free(me);
-                return false;
-            default:
-                return true;
+            WaitAgain(me);
+            return Going.Done;
         }
+
+        var ending = me.HasClosed ? Going.Done : me.Ending;
+        if (ending != Going.On)
+        {
+            if (race.Close(Account))
+            {
+                Server.End(round, race.Results);
+            }
+            else
+            {
+                Server.Leave();
+            }
+
+            Free(me);
+        }
+
+        return ending;
     }
 
     private void StopLooking()
@@ -273,7 +411,16 @@ internal sealed class RaceSignUps : IServerMiniGamesUser
         me.IsSignedUp = Server.Look();
     }
 
-    private static void Free(Player me) => (me.IsSignedUp, me.Race, me.IsRacing, me.UnknownFrames) = (false, null, false, 0);
+    private void Free(Player me)
+    {
+        if (me.HasView)
+        {
+            Views.Close();
+        }
+
+        (me.IsSignedUp, me.Race, me.IsRacing, me.UnknownFrames) = (false, null, false, 0);
+        (me.HasView, me.Leaving, me.HasClosed, me.Ending, me.SceneFrames, me.ResultsFrames, me.Sent) = (false, LeaveQuestion.None, false, Going.On, 0, 0, null);
+    }
 
     // The game starts over from its save, and the queue and the race go on without it
     private void OnReset()

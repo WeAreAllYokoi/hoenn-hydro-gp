@@ -60,6 +60,9 @@ internal sealed class RaceItems
     /// <summary>The racers a ball hit this frame.</summary>
     public HashSet<int> HitNow { get; } = [];
 
+    /// <summary>The ring a pickup floats in.</summary>
+    public int RingOf(Pickup pickup) => _ringOf[pickup];
+
     /// <summary>Adds a racer on <paramref name="boat"/>; their id is their place in <see cref="Riders"/>.</summary>
     public ItemRider Add(BoatRace boat)
     {

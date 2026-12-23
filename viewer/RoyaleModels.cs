@@ -1,5 +1,6 @@
-// The battle royale test's 3D pieces: Electrode's picture, foam rings, the pickups, Electrode floating as a trap, a ram's
+// The battle royale test's 3D pieces: Electrode's picture and pickup, Electrode floating as a trap, a ram's
 // spray and the circle's edge. The riders are drawn as the race draws its racers (Riders.cs).
+using EmeraldExpansion.Mods.WaterRace.View;
 using Godot;
 
 internal static class RoyaleModels
@@ -16,48 +17,6 @@ internal static class RoyaleModels
         };
     }
 
-    // A ring of foam on the water round something floating
-    internal static MeshInstance3D Foam(Vector3 at, float radius)
-    {
-        var mat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            AlbedoColor = new Color(1, 1, 1, 0.85f), CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        };
-        return new MeshInstance3D
-        {
-            Mesh = new TorusMesh { InnerRadius = radius - 1.2f, OuterRadius = radius, Rings = 32, RingSegments = 4, Material = mat },
-            Position = at + Vector3.Up * 0.6f, Scale = new Vector3(1, 0.15f, 1), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
-    }
-
-    // A dive to pick up: a big see-through bubble bobbing on the water, with a ring of foam
-    internal static Node3D DiveBubble()
-    {
-        var root = new Node3D();
-        var mat = new StandardMaterial3D
-        {
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0.47f, 0.72f, 0.97f, 0.7f),
-            Roughness = 0.1f, Metallic = 0.2f, RimEnabled = true, Rim = 0.6f,
-        };
-        root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 7, Height = 14, Material = mat }, Position = Vector3.Up * 8 });
-        root.AddChild(Foam(Vector3.Zero, 10));
-        return root;
-    }
-
-    // A Poké Ball to pick up: the thrown ball's picture, upright on the water, with a ring of foam
-    internal static Node3D BallPickup(Texture2D ball)
-    {
-        var root = new Node3D();
-        root.AddChild(new Sprite3D
-        {
-            Texture = ball, Vframes = 3, PixelSize = 1f, Offset = new Vector2(0, 7), TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-            Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, Shaded = false, AlphaCut = SpriteBase3D.AlphaCutMode.Discard,
-        });
-        root.AddChild(Foam(Vector3.Zero, 9));
-        return root;
-    }
-
     // Electrode: Expansion's follower picture upright on the water, with a ring of foam (child 1, hidden in flight)
     internal static Node3D ElectrodePickup(Image electrode)
     {
@@ -65,7 +24,7 @@ internal static class RoyaleModels
         var e = Picture((Image)electrode.Duplicate());
         e.Position = Vector3.Up * 0.5f;
         root.AddChild(e);
-        root.AddChild(Foam(Vector3.Zero, 14));
+        root.AddChild(PickupModels.Foam(Vector3.Zero, 14));
         return root;
     }
 
@@ -89,7 +48,7 @@ internal static class RoyaleModels
         var e = Picture((Image)electrode.Duplicate());
         e.Position = Vector3.Up * 0.5f;
         root.AddChild(e);
-        var ring = Foam(Vector3.Zero, 15);
+        var ring = PickupModels.Foam(Vector3.Zero, 15);
         var mat = (StandardMaterial3D)((TorusMesh)ring.Mesh).Material;
         mat.AlbedoColor = new Color(0.95f, 0.2f, 0.15f, 0.95f);
         ring.Mesh = new TorusMesh { InnerRadius = 12.2f, OuterRadius = 15, Rings = 32, RingSegments = 4, Material = mat };
@@ -144,7 +103,7 @@ internal static class RoyaleModels
             Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
             Shaded = false, AlphaCut = SpriteBase3D.AlphaCutMode.Discard,
         });
-        root.AddChild(Foam(Vector3.Zero, 8));
+        root.AddChild(PickupModels.Foam(Vector3.Zero, 8));
         return root;
     }
 

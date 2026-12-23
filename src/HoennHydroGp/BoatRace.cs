@@ -206,6 +206,31 @@ internal sealed class BoatRace
         Fired = true;
     }
 
+    /// <summary>How many values <see cref="Save"/> gives.</summary>
+    public const int SavedSize = 29;
+
+    /// <summary>
+    /// Everything the boat's next frame depends on, for <see cref="Load"/>: a boat that loads it and gets the same keys goes the same
+    /// way, on the same course.
+    /// </summary>
+    public int[] Save() =>
+    [
+        Camera.X, Camera.Y, Camera.Z, PreRotateCamera.X, PreRotateCamera.Y, PreRotateCamera.Z, Ship.X, Ship.Y, Ship.Z, Velocity.X, Velocity.Y, Velocity.Z,
+        CameraDegrees, AngleOffset, EngineOn ? 1 : 0, _turnFine, _driftFrames, _drift, Boosts, BoostFrames, Turbo ? 1 : 0, _tapFrame, _taps, _lastKeys,
+        Hits, SlowFrames, SpinFrames, SafeFrames, _sinceHit,
+    ];
+
+    /// <summary>Makes this boat the one that was saved.</summary>
+    public void Load(ReadOnlySpan<int> saved)
+    {
+        (Camera, PreRotateCamera) = (new(saved[0], saved[1], saved[2]), new(saved[3], saved[4], saved[5]));
+        (Ship, Velocity) = (new(saved[6], saved[7], saved[8]), new(saved[9], saved[10], saved[11]));
+        (CameraDegrees, AngleOffset, EngineOn, _turnFine, _driftFrames, _drift) = (saved[12], saved[13], saved[14] != 0, saved[15], saved[16], saved[17]);
+        (Boosts, BoostFrames, Turbo, _tapFrame, _taps, _lastKeys) = (saved[18], saved[19], saved[20] != 0, saved[21], saved[22], (ushort)saved[23]);
+        (Hits, SlowFrames, SpinFrames, SafeFrames, _sinceHit) = (saved[24], saved[25], saved[26], saved[27], saved[28]);
+        Fired = false;
+    }
+
     /// <summary>
     /// The start of a run, as AgbMain sets it up: the boat at pixel (<paramref name="x"/>, <paramref name="y"/>) heading
     /// <paramref name="degrees"/> (0 is up the map, 180 down it), the camera 19 pixels behind it and 18 up, as the original's.

@@ -31,7 +31,9 @@
     <Compile Include="..\CourseBuilder\*.cs" LinkBase="CourseBuilder" />
     <None Include="mod.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- For compiling only: the game provides these -->
-    <PackageReference Include="ADMG101.ModApi" Version="0.1.20" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="ADMG101.ModApi" Version="0.1.22" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="ADMG101.ModApi.Godot" Version="0.1.0" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="GodotSharp" Version="4.7.2" PrivateAssets="all" ExcludeAssets="runtime" />
     <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.17" PrivateAssets="all" ExcludeAssets="runtime" />
   </ItemGroup>
 
@@ -52,6 +54,7 @@
     <RemoveDir Directories="$(KitFolder);$(PackageFolder);$(IntermediateOutputPath)love" />
     <Unzip SourceFiles="$(BaseIntermediateOutputPath)$(LoveZip)" DestinationFolder="$(IntermediateOutputPath)love" />
     <ItemGroup>
+      <ViewShaders Include="View\*.gdshader" />
       <LoveFiles Include="$(IntermediateOutputPath)love\love-11.5-win64\*" Exclude="**\love.exe;**\*.ico;**\changes.txt" />
       <BuilderFiles Include="..\CourseBuilder\love\**\*" />
       <VoxelFiles Include="$(ThirdParty)voxel-mod\**\*" />
@@ -69,7 +72,7 @@
     <Copy SourceFiles="@(MegakitFiles)" DestinationFolder="$(KitFolder)scenery\megakit\%(RecursiveDir)" />
     <Copy SourceFiles="@(AvramaniaFiles)" DestinationFolder="$(KitFolder)scenery\avramania\%(RecursiveDir)" />
     <Copy SourceFiles="@(WatercraftFiles)" DestinationFolder="$(KitFolder)scenery\watercraft\%(RecursiveDir)" />
-    <Copy SourceFiles="$(OutputPath)$(AssemblyName).dll;mod.json;LICENSE.md;..\CourseBuilder\course-maps.json;..\CourseBuilder\rings.json" DestinationFolder="$(PackageFolder)" />
+    <Copy SourceFiles="$(OutputPath)$(AssemblyName).dll;mod.json;LICENSE.md;..\CourseBuilder\course-maps.json;..\CourseBuilder\rings.json;@(ViewShaders)" DestinationFolder="$(PackageFolder)" />
     <ZipDirectory SourceDirectory="$(KitFolder)" DestinationFile="$(PackageFolder)course-kit.zip" Overwrite="true" />
     <ZipDirectory SourceDirectory="$(PackageFolder)" DestinationFile="$(PackageZip)" Overwrite="true" />
     <Message Importance="high" Text="package: $([System.IO.Path]::GetFullPath('$(PackageZip)'))" />

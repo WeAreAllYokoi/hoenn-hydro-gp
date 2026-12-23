@@ -48,6 +48,9 @@ internal sealed class RaceRound(MiniGameRound round, RaceRules rules)
     // A game that stopped or stalled as the race began says neither that it joined nor that it was busy
     private static readonly TimeSpan LongestGather = TimeSpan.FromSeconds(3);
 
+    // How long the racers wait on the grid for the last window to show the race
+    private static readonly TimeSpan LongestShow = TimeSpan.FromSeconds(5);
+
     // A frame of a game at the GBA's own speed, 59.7275 a second, which is the race's too
     private static readonly long FrameTicks = (long)(Stopwatch.Frequency / 59.7275);
 
@@ -61,6 +64,8 @@ internal sealed class RaceRound(MiniGameRound round, RaceRules rules)
     private readonly Lock _sync = new();
     private readonly long _made = Stopwatch.GetTimestamp();
     private readonly List<string> _joined = [];
+    private readonly Dictionary<string, RacerLook> _looks = [];
+    private readonly HashSet<string> _closed = [];
     private readonly HashSet<string> _missed = [];
     private RaceState _state = RaceState.Gathering;
     private volatile Running? _running;
@@ -68,22 +73,34 @@ internal sealed class RaceRound(MiniGameRound round, RaceRules rules)
 
     // The race once it has begun. Only the game that holds IsStepping touches the race and the pilots; the keys are each racer's
     // own to write
-    private sealed class Running(string[] racers, SharedRace race, RacePilot[] pilots)
+    private sealed class Running(string[] racers, RacerLook[] looks, SharedRace race, RacePilot[] pilots)
     {
+        public RacerLook[] Looks { get; } = looks;
         public string[] Racers { get; } = racers;
         public SharedRace Race { get; } = race;
         public RacePilot[] Pilots { get; } = pilots;
         public int[] Held { get; } = new int[racers.Length];
+        public uint[] Numbers { get; } = new uint[racers.Length];
+        public bool[] Shown { get; } = new bool[racers.Length];
         public ushort[] Keys { get; } = new ushort[Math.Max(racers.Length, pilots.Length)];
         public int Left;
         public string? Driver;
         // When the race's next frame is due
         public long Due = Stopwatch.GetTimestamp();
         public int IsStepping;
+        public readonly long Began = Stopwatch.GetTimestamp();
+        public bool HasStarted;
+        public volatile Shot? Latest;
     }
 
-    /// <summary>A racer's game stands still, ready to race. False once the race has gone on without it.</summary>
-    public bool TryJoin(string account)
+    // A frame of the race as every racer's game sends it on: what all of them are told, and what only each one is
+    private sealed record Shot(RaceFrame Frame, byte[] Packed, RacerOwn[] Own);
+
+    /// <summary>
+    /// A racer's game stands still, ready to race, and the others will see <paramref name="look"/>. False once the race has gone on
+    /// without it.
+    /// </summary>
+    public bool TryJoin(string account, RacerLook look)
     {
         lock (_sync)
         {
@@ -93,6 +110,7 @@ internal sealed class RaceRound(MiniGameRound round, RaceRules rules)
             }
 
             _joined.Add(account);
+            _looks[account] = look;
             return true;
         }
     }
@@ -131,11 +149,51 @@ internal sealed class RaceRound(MiniGameRound round, RaceRules rules)
         }
     }
 
+    /// <summary>What a racer's view opens with, or null until the race has begun.</summary>
+    public RaceOpening? Opening(string account) => _running is { } running ? new RaceOpening(Array.IndexOf(running.Racers, account), running.Looks) : null;
+
+    /// <summary>A racer's window shows the race; the countdown begins once every one does, or after a few seconds.</summary>
+    public void Show(string account)
+    {
+        if (_running is { } running && Array.IndexOf(running.Racers, account) is var racer and >= 0)
+        {
+            Volatile.Write(ref running.Shown[racer], true);
+        }
+    }
+
     /// <summary>
-    /// A frame of a racer's game, with the keys its player holds (<see cref="BoatRace"/>'s and <see cref="RaceItems"/>'). The
-    /// driver's frame is the race's too.
+    /// The race's newest frame for a racer: where the race stands, how they do in it, and the frame packed for their view, with
+    /// the question they are asked. Null before the race's first frame.
     /// </summary>
-    public void Frame(string account, ushort held)
+    public (RacePhase Phase, RacerNow Now, object Shot, Func<LeaveQuestion, byte[]> Pack)? Latest(string account)
+    {
+        if (_running is not { Latest: { } shot } running)
+        {
+            return null;
+        }
+
+        int racer = Array.IndexOf(running.Racers, account);
+        return (shot.Frame.Phase, shot.Frame.Racers[racer], shot, leaving => [.. shot.Packed, .. RaceFrame.Pack(shot.Own[racer] with { Leaving = leaving })]);
+    }
+
+    /// <summary>
+    /// A racer closes the race for good. True for the last of them once the race is over: the round is theirs to end, with
+    /// <see cref="Results"/>.
+    /// </summary>
+    public bool Close(string account)
+    {
+        lock (_sync)
+        {
+            _closed.Add(account);
+            return _state == RaceState.Over && round.Players.All(player => _closed.Contains(player) || round.Left.Contains(player));
+        }
+    }
+
+    /// <summary>
+    /// A frame of a racer's game, with the keys its player holds (<see cref="BoatRace"/>'s and <see cref="RaceItems"/>') and the number
+    /// of the controls they came in. The driver's frame is the race's too.
+    /// </summary>
+    public void Frame(string account, ushort held, uint number = 0)
     {
         if (_running is not { } running)
         {
@@ -145,6 +203,7 @@ internal sealed class RaceRound(MiniGameRound round, RaceRules rules)
         if (Array.IndexOf(running.Racers, account) is var racer and >= 0)
         {
             Volatile.Write(ref running.Held[racer], held);
+            Volatile.Write(ref running.Numbers[racer], number);
         }
 
         if (!IsDriver(running, account) || Interlocked.CompareExchange(ref running.IsStepping, 1, 0) != 0)
@@ -185,6 +244,17 @@ internal sealed class RaceRound(MiniGameRound round, RaceRules rules)
             }
         }
 
+        if (!running.HasStarted)
+        {
+            running.HasStarted = Stopwatch.GetElapsedTime(running.Began) > LongestShow
+                || !running.Racers.Where((_, i) => !Volatile.Read(ref running.Shown[i]) && !race.Rider(i).IsOut).Any();
+            if (!running.HasStarted)
+            {
+                Publish(running, waiting: true);
+                return;
+            }
+        }
+
         if (running.Pilots.Length == 0)
         {
             for (int i = 0; i < running.Keys.Length; i++)
@@ -201,6 +271,7 @@ internal sealed class RaceRound(MiniGameRound round, RaceRules rules)
         }
 
         race.Step(running.Keys);
+        Publish(running, waiting: false);
         if (!race.IsOver)
         {
             return;
@@ -214,6 +285,18 @@ internal sealed class RaceRound(MiniGameRound round, RaceRules rules)
         }
 
         rules.Finished(round, results);
+    }
+
+    private static void Publish(Running running, bool waiting)
+    {
+        var race = running.Race;
+        var frame = race.Snapshot();
+        frame = waiting ? frame with { Phase = RacePhase.Waiting } : frame;
+        running.Latest = new Shot(frame, frame.Pack(), [.. running.Racers.Select((_, i) =>
+        {
+            var rider = race.Rider(i);
+            return new RacerOwn(Volatile.Read(ref running.Numbers[i]), LeaveQuestion.None, rider.Balls, rider.Dives, rider.DivingFrames, rider.Boat.Save());
+        })]);
     }
 
     // Starts the race, or calls it off, once every game called has said whether it is in
@@ -232,7 +315,8 @@ internal sealed class RaceRound(MiniGameRound round, RaceRules rules)
         string[] racers = [.. rules.GridOrder(_joined)];
         int all = Math.Max(racers.Length, StandIns ?? 0), seed = Random.Shared.Next();
         var rings = rules.Course.Rings.Select(ring => (ring.X, ring.Y)).ToList();
-        _running = new Running(racers, new SharedRace(rules.Course, all, TimeLimit, seed),
+        RacerLook[] looks = [.. racers.Select(racer => _looks[racer]), .. Enumerable.Range(1, all - racers.Length).Select(i => _looks[racers[0]] with { Name = $"TEST{i}" })];
+        _running = new Running(racers, looks, new SharedRace(rules.Course, all, TimeLimit, seed),
             StandIns is null ? [] : [.. Enumerable.Range(1, all).Select(i => new RacePilot(rings, rules.Course.Walls.IsWall, seed + i))]);
         return _state = RaceState.Racing;
     }
