@@ -53,6 +53,9 @@ internal sealed class CourseWalls
 /// <summary>A ring: its middle in the race's pixels, and the way the course runs through it in degrees (0 is up the map).</summary>
 internal readonly record struct Ring(float X, float Y, float Heading);
 
+/// <summary>A place for an item: its ring, its place across it from -1 on the left to 1 on the right, and where that is in the race's pixels.</summary>
+internal readonly record struct ItemSpot(int Ring, int Across, float X, float Y);
+
 /// <summary>
 /// A course to race on. Lengths are the race's pixels, 8 to a block; the course builder's units, which rings.json is in, are 16
 /// to a block.
@@ -76,6 +79,17 @@ internal sealed class RaceCourse
     // The grid behind the line: two columns, each racer a little behind the one before, on the other side
     private const int ColumnsApart = 30, RowsApart = 24, FirstRow = 14;
 
+    // Items stand this far apart in a ring, so that all three are inside its gate
+    private const float ItemsApart = 11;
+
+    // The course passes a ring again when another comes this close, other than the few before and after it
+    private const float PassesBy = 40;
+    private const int SamePart = 3;
+
+    // The first ring with items, and how many rings on the next one is, by the number of racers
+    private const int FirstItems = 4;
+    private static readonly (int Racers, int Every)[] ItemRings = [(6, 8), (12, 6), (int.MaxValue, 4)];
+
     private readonly int _left, _top;
 
     /// <summary>A course with the walls <paramref name="walls"/> and the rings in <paramref name="rings"/>, rings.json's bytes.</summary>
@@ -98,6 +112,40 @@ internal sealed class RaceCourse
 
     /// <summary>The rings a racer passes, in order. The last is the finish.</summary>
     public IReadOnlyList<Ring> Rings { get; }
+
+    /// <summary>
+    /// The rings with items, three across each, for a race of this many racers: the more racers, the more rings. A ring too close to
+    /// a shore for all three leaves it to the next, and so does one that lies on a ring of another part of the course, or
+    /// that one would hold items too. Between the rings the course shares its water in places, and items there are anyone's.
+    /// </summary>
+    public IReadOnlyList<ItemSpot> ItemSpots(int racers)
+    {
+        int every = ItemRings.First(rings => racers <= rings.Racers).Every;
+        var spots = new List<ItemSpot>();
+        // Not the last, which is the finish
+        for (int ring = FirstItems; ring < Rings.Count - 1; ring++)
+        {
+            ItemSpot[] three = [ItemAt(ring, -1), ItemAt(ring, 0), ItemAt(ring, 1)];
+            if (Array.TrueForAll(three, spot => !Walls.IsWall((int)spot.X, (int)spot.Y)) && !IsPassedAgain(ring))
+            {
+                spots.AddRange(three);
+                ring += every - 1;
+            }
+        }
+
+        return spots;
+    }
+
+    private bool IsPassedAgain(int ring) => Rings.Index().Any(other => Math.Abs(other.Index - ring) > SamePart
+        && (other.Item.X - Rings[ring].X) * (other.Item.X - Rings[ring].X) + (other.Item.Y - Rings[ring].Y) * (other.Item.Y - Rings[ring].Y) < PassesBy * PassesBy);
+
+    /// <summary>An item's place in a ring, <paramref name="across"/> it from -1 to 1.</summary>
+    public ItemSpot ItemAt(int ring, int across)
+    {
+        var (x, y, heading) = Rings[ring];
+        var (sin, cos) = MathF.SinCos(heading * MathF.PI / 180);
+        return new ItemSpot(ring, across, x + across * ItemsApart * cos, y + across * ItemsApart * sin);
+    }
 
     /// <summary>Where the racer at <paramref name="position"/> of the grid starts, 0 at the front.</summary>
     public (int X, int Y) Start(int position)

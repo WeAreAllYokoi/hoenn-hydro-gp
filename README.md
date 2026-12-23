@@ -122,9 +122,10 @@ Menu. Braking while steering is a drift: it turns harder the longer it's held.
 Every three rings in a row earn a boost, up to three, shown as yellow arrows over the place; crossing a ring's line close beside it
 starts the count again. Three quick taps of the engine, or the boost button, use one boost, or, with all three held, the turbo.
 
-Three Poké Balls and two dives float in the middle of rings picked at random; each moves to another ring after 20 seconds, and
-one taken comes back in another after 10. A throw goes to the nearest racer ahead in clear view, and homes in, or straight ahead
-if there's no one. A hit slows the racer for half a second, and hits close together stack; the third spins them out, then they
+Poké Balls and dives float three across in certain rings, always the same ones, and in more rings the more racers there are. One
+taken comes back in its place after four seconds, as either. A racer takes one each time through. A racer three rings or more
+behind the first gets two for one. A throw goes to the nearest racer ahead in clear view, and homes in, or straight ahead if
+there's no one. A hit slows the racer for half a second, and hits close together stack; the third spins them out, then they
 can't be hit for a moment. A dive puts the racer under for a second: they can't be aimed at or hit, and slow a little. The rules
 are `src/HoennHydroGp/RaceItems.cs`, on the items the battle royale shares (`Items.cs`), and the hits are in `BoatRace`.
 

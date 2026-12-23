@@ -32,6 +32,9 @@ internal sealed class SharedRace
     // Rings in a row that earn a boost
     private const int RingsPerBoost = 3;
 
+    // A racer this many rings behind the first gets two items for one
+    private const int FarBehind = 3;
+
     private sealed class Racer(ItemRider rider)
     {
         public ItemRider Rider { get; } = rider;
@@ -51,7 +54,7 @@ internal sealed class SharedRace
     public SharedRace(RaceCourse course, int racers, int timeLimit, int seed)
     {
         (_course, _timeLimit) = (course, timeLimit);
-        _items = new RaceItems(course.Walls.IsWall, [.. course.Rings.Select(ring => (ring.X, ring.Y))], new RaceItemSettings(), seed);
+        _items = new RaceItems(course.Walls.IsWall, course.ItemSpots(racers), new RaceItemSettings(), seed);
         _racers = new Racer[racers];
         _keys = new ushort[racers];
         for (int i = 0; i < racers; i++)
@@ -102,7 +105,7 @@ internal sealed class SharedRace
             .ThenByDescending(i => _racers[i].Rings).ThenBy(ToNextRing).ToList();
         return new RaceFrame(IsOver ? RacePhase.Over : IsCountingDown ? RacePhase.Countdown : RacePhase.Racing, IsCountingDown ? _countdown : Frame,
             [.. _racers.Select((racer, i) => Now(racer, (racer.FinishedAt is { } time ? order.FindIndex(j => _racers[j].FinishedAt == time) : order.IndexOf(i)) + 1))],
-            [.. _items.Pickups.Where(pickup => !pickup.Taken).Select(pickup => (pickup.Kind, _items.RingOf(pickup)))], [.. _items.Balls.Select(ball => (ball.X, ball.Y))]);
+            [.. _items.Pickups.Where(pickup => !pickup.Taken).Select(pickup => (pickup.Kind, _items.SpotOf(pickup).Ring, _items.SpotOf(pickup).Across))], [.. _items.Balls.Select(ball => (ball.X, ball.Y))]);
     }
 
     private RacerNow Now(Racer racer, int place)
@@ -154,7 +157,9 @@ internal sealed class SharedRace
             }
         }
 
-        _items.Step(_keys);
+        // One who has left before the finish isn't first any more
+        int first = _racers.Where(racer => !racer.Rider.IsOut || racer.FinishedAt is not null).Select(racer => racer.Rings).DefaultIfEmpty().Max();
+        _items.Step(_keys, rider => _racers[rider.Id].Rings <= first - FarBehind);
         foreach (var racer in _racers)
         {
             if (!racer.Rider.IsOut)

@@ -11,6 +11,9 @@ namespace EmeraldExpansion.Mods.WaterRace.View;
 internal sealed class RaceRings
 {
     private const float Size = 11;
+
+    // A ring with items is this much wider, so that all three just fit inside its gate
+    private const float ItemWidth = 1.5f;
     private const int Shown = 5;
 
     // The course turns by more than this where it comes back the way it went: the rings after that stay hidden until then, or a
@@ -26,15 +29,18 @@ internal sealed class RaceRings
     private readonly List<(Node3D Gate, List<MeshInstance3D> Meshes, float Heading)> _rings = [];
     private int _next = -1;
 
-    /// <summary>The rings at <paramref name="places"/>, under <paramref name="parent"/>, with the gates in <paramref name="kit"/>.</summary>
-    public RaceRings(Node3D parent, string kit, IEnumerable<(Vector3 At, float Heading)> places)
+    /// <summary>
+    /// The rings at <paramref name="places"/>, under <paramref name="parent"/>, with the gates in <paramref name="kit"/>. Those numbered in
+    /// <paramref name="withItems"/> are wide.
+    /// </summary>
+    public RaceRings(Node3D parent, string kit, IEnumerable<(Vector3 At, float Heading)> places, IReadOnlySet<int> withItems)
     {
         Node3D ring = Model(Path.Combine(kit, "gate.glb")), finish = Model(Path.Combine(kit, "gate-finish.glb"));
         var all = places.ToList();
         foreach (var (i, (at, heading)) in all.Index())
         {
             var gate = (Node3D)(i == all.Count - 1 ? finish : ring).Duplicate();
-            (gate.Position, gate.Scale, gate.RotationDegrees) = (at, Vector3.One * Size, new Vector3(0, -heading, 0));
+            (gate.Position, gate.Scale, gate.RotationDegrees) = (at, new Vector3(withItems.Contains(i) ? ItemWidth : 1, 1, 1) * Size, new Vector3(0, -heading, 0));
             parent.AddChild(gate);
             _rings.Add((gate, [.. gate.FindChildren("*", "MeshInstance3D", owned: false).Cast<MeshInstance3D>()], heading));
         }

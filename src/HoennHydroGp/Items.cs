@@ -22,11 +22,8 @@ internal sealed class Pickup(PickupKind kind, float x, float y)
     public float Y { get; set; } = y;
     public bool Taken { get; set; }
 
-    /// <summary>Frames since it last came up at its spot (the race moves pickups; the battle royale leaves this at 0).</summary>
+    /// <summary>Frames it has floated, or been gone, for the battle royale, whose pickups come and go.</summary>
     public int Age { get; set; }
-
-    /// <summary>Frames it stays before moving to another spot, or 0 to stay until taken.</summary>
-    public int Life { get; set; }
 }
 
 /// <summary>A racer or rider, as the items see them: their boat and what they hold.</summary>
@@ -173,9 +170,10 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
     /// <summary>
     /// Riders take the pickups they drive through, if they have room: dives and Poké Balls up to the rules' limits, boosts up
     /// to BoatRace's. <paramref name="other"/> takes any other kind (the battle royale's Electrode) and says whether it did.
+    /// <paramref name="may"/> says whether a rider may take one now.
     /// A rider under the water passes beneath. Returns what was taken, by whom.
     /// </summary>
-    public List<(T Rider, Pickup Pickup)> PickUp(IReadOnlyList<T> riders, Func<T, Pickup, bool>? other = null)
+    public List<(T Rider, Pickup Pickup)> PickUp(IReadOnlyList<T> riders, Func<T, Pickup, bool>? other = null, Func<T, Pickup, bool>? may = null)
     {
         var taken = new List<(T, Pickup)>();
         foreach (var p in _pickups)
@@ -186,14 +184,8 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
                 if (r.IsOut || r.IsDiving) continue;
                 var (x, y) = r.At;
                 if ((x - p.X) * (x - p.X) + (y - p.Y) * (y - p.Y) >= PickupReach * PickupReach) continue;
-                if (p.Kind == PickupKind.Dive && r.Dives < Rules.DivesHeld)
-                    r.Dives++;
-                else if (p.Kind == PickupKind.Ball && r.Balls < Rules.BallsHeld)
-                    r.Balls++;
-                else if (p.Kind == PickupKind.Boost && r.Boat.Boosts < BoatRace.MaxBoosts)
-                    r.Boat.AddBoost();
-                else if (other?.Invoke(r, p) != true)
-                    continue;
+                if (may?.Invoke(r, p) == false) continue;
+                if (!Give(r, p.Kind) && other?.Invoke(r, p) != true) continue;
                 p.Taken = true;
                 taken.Add((r, p));
                 events.Add($"rider {r.Id} picks up {Named(p.Kind)}");
@@ -202,6 +194,39 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
         }
         return taken;
     }
+
+    /// <summary>Gives a rider a dive, a Poké Ball or a boost, if they have room for it.</summary>
+    public bool Give(T r, PickupKind kind)
+    {
+        if (!HasRoom(r, kind))
+        {
+            return false;
+        }
+
+        switch (kind)
+        {
+            case PickupKind.Dive:
+                r.Dives++;
+                break;
+            case PickupKind.Ball:
+                r.Balls++;
+                break;
+            default:
+                r.Boat.AddBoost();
+                break;
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether a rider can hold one more dive, Poké Ball or boost.</summary>
+    public bool HasRoom(T r, PickupKind kind) => kind switch
+    {
+        PickupKind.Dive => r.Dives < Rules.DivesHeld,
+        PickupKind.Ball => r.Balls < Rules.BallsHeld,
+        PickupKind.Boost => r.Boat.Boosts < BoatRace.MaxBoosts,
+        _ => false,
+    };
 
     private static string Named(PickupKind kind) => kind switch
     {

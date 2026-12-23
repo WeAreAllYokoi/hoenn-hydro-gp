@@ -19,13 +19,15 @@ internal sealed class RaceLoading
     private readonly CancellationTokenSource _cancelled = new();
     private readonly RaceViewFiles _files;
     private readonly RaceCourse _course;
+    private readonly int _racers;
     private readonly Task _loading;
     private volatile Parts? _parts;
     private WarmUp? _warmUp;
 
-    public RaceLoading(RaceViewFiles files, RaceCourse course)
+    /// <summary>Starts loading <paramref name="course"/> for a race of this many racers.</summary>
+    public RaceLoading(RaceViewFiles files, RaceCourse course, int racers)
     {
-        (_files, _course) = (files, course);
+        (_files, _course, _racers) = (files, course, racers);
         _loading = LoadAsync(_cancelled.Token);
     }
 
@@ -68,11 +70,12 @@ internal sealed class RaceLoading
         var loader = new CourseLoader(_files.Folder, _files.Shader);
         var floor = new CourseLoader(Path.Combine(_files.Folder, BuiltCourse.UnderwaterFolder), _files.Shader, hasScenery: false);
         var ringNodes = new Node3D();
+        var withItems = _course.ItemSpots(_racers).Select(spot => spot.Ring).ToHashSet();
         var ground = RaceGround.Of(_course);
         var course = Task.Run(() => loader.Load(_files.Places, cancellation), cancellation);
         var underwater = Task.Run(() => floor.LoadMaps(BuiltCourse.Underwater.Select(map => (map.Key, map.Value[0], map.Value[1])), cancellation), cancellation);
         var rings = Task.Run(() => new RaceRings(ringNodes, Path.Combine(_files.Folder, "scenery", "watercraft"),
-            _course.Rings.Select(ring => (ground.World(ring.X, ring.Y), ring.Heading))), cancellation);
+            _course.Rings.Select(ring => (ground.World(ring.X, ring.Y), ring.Heading)), withItems), cancellation);
         try
         {
             await Task.WhenAll(course, underwater, rings).ConfigureAwait(false);

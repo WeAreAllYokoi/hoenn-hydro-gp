@@ -74,10 +74,16 @@ internal sealed class RaceScene : IDisposable
         List<RiderLook> looks = [.. _pictures.Select(pictures => new RiderLook(_above, pictures))];
         _look = looks[opening.Me];
         _others = new OtherRacers(looks, opening.Me, new ThrownBallLooks(_above, art.Ball), _ground);
-        _items = new FloatingItems(_above, art.Ball, RingAt);
+        _items = new FloatingItems(_above, art.Ball, ItemAt);
     }
 
     private Vector3 RingAt(int ring) => _ground.World(_course.Rings[ring].X, _course.Rings[ring].Y);
+
+    private Vector3 ItemAt(int ring, int across)
+    {
+        var spot = _course.ItemAt(ring, across);
+        return _ground.World(spot.X, spot.Y);
+    }
 
     /// <summary>Puts the loaded course under the race.</summary>
     public void SetUp(LoadedCourse loaded)

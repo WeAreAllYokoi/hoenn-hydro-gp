@@ -88,6 +88,39 @@ public class SharedRaceTests
         Assert.Equal((3, 0), (race.RingsPassed(0), race.Rider(0).Boat.Boosts));
     }
 
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    public void ARacerFarBehindGetsTwoItemsForOneOnlyWhileTheFirstIsInTheRace(bool hasLeft, int items)
+    {
+        var race = Started(2);
+        int itemRing = Courses.OpenSea.ItemSpots(2)[0].Ring;
+        for (int ring = 0; ring < itemRing + 4; ring++)
+        {
+            MoveToRing(race, 0, ring);
+            race.Step(new ushort[2]);
+        }
+
+        if (hasLeft)
+        {
+            race.Leave(0);
+        }
+
+        // The first took an item on their way: until it's back
+        for (int i = 0; i < 5 * SharedRace.FramesPerSecond; i++)
+        {
+            race.Step(new ushort[2]);
+        }
+
+        for (int ring = 0; ring <= itemRing; ring++)
+        {
+            MoveToRing(race, 1, ring);
+            race.Step(new ushort[2]);
+        }
+
+        Assert.Equal(items, race.Rider(1).Balls + race.Rider(1).Dives);
+    }
+
     [Fact]
     public void PlacesGoByTimeAndRacersWhoFinishTogetherShareOne()
     {

@@ -4,29 +4,29 @@ using Godot;
 
 namespace EmeraldExpansion.Mods.WaterRace.View;
 
-/// <summary>Poké Balls and dives come up out of a splash in their rings, bob, and sink into one.</summary>
+/// <summary>Poké Balls and dives come up out of a splash in their rings, bob, and go in one as they're taken.</summary>
 /// <param name="sea">The node they go under.</param>
 /// <param name="ball">The Poké Ball's picture.</param>
-/// <param name="ringAt">A ring's place by its number.</param>
-internal sealed class FloatingItems(Node3D sea, Texture2D ball, Func<int, Vector3> ringAt)
+/// <param name="placeOf">An item's place, by its ring and its place across it.</param>
+internal sealed class FloatingItems(Node3D sea, Texture2D ball, Func<int, int, Vector3> placeOf)
 {
     // Frames an item takes to come up, and its splash to fall
     private const int Rises = 20, Splashes = 60;
 
-    private sealed record Floating(Node3D Node, CpuParticles3D Splash, double Since)
+    private sealed record Floating(Node3D Node, CpuParticles3D Splash, double Since, int Phase)
     {
         public double? GoneAt { get; set; }
     }
 
-    private readonly Dictionary<(PickupKind, int), Floating> _floating = [];
+    private readonly Dictionary<(PickupKind, int, int), Floating> _floating = [];
     private readonly List<Floating> _sinking = [];
 
-    /// <summary>Shows the items that are <paramref name="there"/>, each a kind and a ring, at frame <paramref name="tick"/>.</summary>
-    public void Place(IReadOnlyList<(PickupKind Kind, int Ring)> there, double tick)
+    /// <summary>Shows the items that are <paramref name="there"/> (<see cref="RaceFrame.Pickups"/>) at frame <paramref name="tick"/>.</summary>
+    public void Place(IReadOnlyList<(PickupKind Kind, int Ring, int Across)> there, double tick)
     {
         foreach (var item in there.Where(item => !_floating.ContainsKey(item)))
         {
-            _floating[item] = Rise(item.Kind, ringAt(item.Ring), tick);
+            _floating[item] = Rise(item.Kind, placeOf(item.Ring, item.Across), tick, (item.Ring * 3 + item.Across) * 7);
         }
 
         foreach (var gone in _floating.Keys.Except(there).ToList())
@@ -39,11 +39,11 @@ internal sealed class FloatingItems(Node3D sea, Texture2D ball, Func<int, Vector
             }
         }
 
-        foreach (var (i, item) in _floating.Values.Concat(_sinking).Index())
+        foreach (var item in _floating.Values.Concat(_sinking))
         {
             float size = Mathf.Clamp((float)(item.GoneAt is { } gone ? 1 - (tick - gone) / (Rises / 2.0) : (tick - item.Since) / Rises), 0.01f, 1);
             item.Node.Scale = Vector3.One * size;
-            item.Node.Position = item.Node.Position with { Y = RiderLook.Bob((int)tick + i * 7) * size };
+            item.Node.Position = item.Node.Position with { Y = RiderLook.Bob((int)tick + item.Phase) * size };
         }
 
         foreach (var item in _sinking.Where(item => tick - item.GoneAt > Splashes).ToList())
@@ -54,7 +54,8 @@ internal sealed class FloatingItems(Node3D sea, Texture2D ball, Func<int, Vector
         }
     }
 
-    private Floating Rise(PickupKind kind, Vector3 at, double tick)
+    // Each bobs by its own phase, or they would all go up and down at once
+    private Floating Rise(PickupKind kind, Vector3 at, double tick, int phase)
     {
         var node = kind == PickupKind.Ball ? PickupModels.BallPickup(ball) : PickupModels.DiveBubble();
         if (kind == PickupKind.Ball)
@@ -68,6 +69,6 @@ internal sealed class FloatingItems(Node3D sea, Texture2D ball, Func<int, Vector
         sea.AddChild(node);
         sea.AddChild(splash);
         splash.Restart();
-        return new Floating(node, splash, tick);
+        return new Floating(node, splash, tick, phase);
     }
 }

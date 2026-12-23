@@ -165,9 +165,9 @@ internal sealed record RacerOwn(uint ControlsNumber, LeaveQuestion Leaving, int 
 
 /// <summary>A frame of a race.</summary>
 /// <param name="Clock">Frames since GO; in the countdown, frames until it.</param>
-/// <param name="Pickups">What floats in the rings: each one's kind and ring.</param>
+/// <param name="Pickups">What floats in the rings: each one's kind, its ring and its place across it (<see cref="ItemSpot"/>).</param>
 /// <param name="Balls">The Poké Balls in the air, in pixels.</param>
-internal sealed record RaceFrame(RacePhase Phase, int Clock, IReadOnlyList<RacerNow> Racers, IReadOnlyList<(PickupKind Kind, int Ring)> Pickups,
+internal sealed record RaceFrame(RacePhase Phase, int Clock, IReadOnlyList<RacerNow> Racers, IReadOnlyList<(PickupKind Kind, int Ring, int Across)> Pickups,
     IReadOnlyList<(float X, float Y)> Balls)
 {
     // A ball's place is sent in sixteenths of a pixel
@@ -198,9 +198,9 @@ internal sealed record RaceFrame(RacePhase Phase, int Clock, IReadOnlyList<Racer
         }
 
         writer.Write((byte)Pickups.Count);
-        foreach (var (kind, ring) in Pickups)
+        foreach (var (kind, ring, across) in Pickups)
         {
-            writer.Write((byte)kind);
+            writer.Write((byte)((int)kind << 2 | across + 1));
             writer.Write((byte)ring);
         }
 
@@ -222,7 +222,11 @@ internal sealed record RaceFrame(RacePhase Phase, int Clock, IReadOnlyList<Racer
         int clock = reader.ReadUInt16();
         var racers = reader.ReadMany(reader.ReadByte(), from => new RacerNow(from.ReadInt32(), from.ReadInt32(), from.ReadUInt16(), from.ReadSByte(),
             (RacerDoing)from.ReadByte(), from.ReadByte(), from.ReadByte(), from.ReadByte(), from.ReadByte(), from.ReadByte(), from.ReadByte(), from.ReadUInt16()));
-        var pickups = reader.ReadMany(reader.ReadByte(), from => ((PickupKind)from.ReadByte(), (int)from.ReadByte()));
+        var pickups = reader.ReadMany(reader.ReadByte(), from =>
+        {
+            int what = from.ReadByte();
+            return ((PickupKind)(what >> 2), (int)from.ReadByte(), (what & 3) - 1);
+        });
         var balls = reader.ReadMany(reader.ReadByte(), from => (from.ReadUInt16() / BallParts, from.ReadUInt16() / BallParts));
         return (new RaceFrame(phase, clock, racers, pickups, balls), RacerOwn.Unpack(reader));
     }

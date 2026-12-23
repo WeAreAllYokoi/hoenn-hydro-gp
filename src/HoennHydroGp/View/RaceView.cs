@@ -39,8 +39,9 @@ internal sealed class RaceView(RaceViewFiles files) : IViewScene
     public Node3D CreateRoot(ReadOnlySpan<byte> opening)
     {
         var course = new RaceCourse(new CourseWalls(File.ReadAllBytes(Path.Combine(files.Folder, "water.bin"))), files.Rings);
-        _scene = new RaceScene(_root, course, new EmeraldPictures(Path.Combine(files.Folder, BuiltCourse.PicturesFolder)), RaceOpening.Unpack(opening));
-        _loading = new RaceLoading(files, course);
+        var race = RaceOpening.Unpack(opening);
+        _scene = new RaceScene(_root, course, new EmeraldPictures(Path.Combine(files.Folder, BuiltCourse.PicturesFolder)), race);
+        _loading = new RaceLoading(files, course, race.Racers.Count);
         return _root;
     }
 
