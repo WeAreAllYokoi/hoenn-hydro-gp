@@ -32,6 +32,9 @@ internal sealed class SharedRace
     // Rings in a row that earn a boost
     private const int RingsPerBoost = 3;
 
+    /// <summary>A wall hit faster than this splashes, in 8.8 fixed point: half a pixel a frame.</summary>
+    public const int LeastSplash = 128;
+
     // A racer this many rings behind the first gets two items for one
     private const int FarBehind = 3;
 
@@ -105,14 +108,16 @@ internal sealed class SharedRace
             .ThenByDescending(i => _racers[i].Rings).ThenBy(ToNextRing).ToList();
         return new RaceFrame(IsOver ? RacePhase.Over : IsCountingDown ? RacePhase.Countdown : RacePhase.Racing, IsCountingDown ? _countdown : Frame,
             [.. _racers.Select((racer, i) => Now(racer, (racer.FinishedAt is { } time ? order.FindIndex(j => _racers[j].FinishedAt == time) : order.IndexOf(i)) + 1))],
-            [.. _items.Pickups.Where(pickup => !pickup.Taken).Select(pickup => (pickup.Kind, _items.SpotOf(pickup).Ring, _items.SpotOf(pickup).Across))], [.. _items.Balls.Select(ball => (ball.X, ball.Y))]);
+            [.. _items.Pickups.Where(pickup => !pickup.Taken).Select(pickup => (pickup.Kind, _items.SpotOf(pickup).Ring, _items.SpotOf(pickup).Across))], [.. _items.Balls.Select(ball => (ball.X, ball.Y, ball.Thrower))]);
     }
 
     private RacerNow Now(Racer racer, int place)
     {
         var (rider, boat) = (racer.Rider, racer.Rider.Boat);
         var doing = (rider.IsOut ? RacerDoing.Out : 0) | (rider.IsDiving ? RacerDoing.Diving : 0) | (boat.Turbo ? RacerDoing.Turbo : 0)
-            | (boat.Fired && !rider.IsOut ? RacerDoing.Fired : 0) | (_items.HitNow.Contains(rider.Id) ? RacerDoing.HitNow : 0);
+            | (boat.Fired && !rider.IsOut ? RacerDoing.Fired : 0) | (_items.HitNow.Contains(rider.Id) ? RacerDoing.HitNow : 0)
+            | (_items.ThrewNow.Contains(rider.Id) ? RacerDoing.ThrewNow : 0) | (boat.Bump > LeastSplash && !rider.IsOut ? RacerDoing.BumpedNow : 0)
+            | (boat.IsDrifting && !rider.IsOut ? RacerDoing.Drifting : 0);
         return new RacerNow(boat.Ship.X, boat.Ship.Z, boat.CameraDegrees, boat.AngleOffset, doing, boat.BoostFrames, boat.SpinFrames, boat.SafeFrames, boat.Hits,
             racer.Rings, place, racer.FinishedAt ?? 0);
     }

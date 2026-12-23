@@ -38,10 +38,14 @@ internal sealed class CourseLoader(string folder, Func<string, string> shader, b
 
     private sealed record Standing(string Scenery, IReadOnlyList<float[]> Places) : Item;
 
+    private readonly MovingWater _water = new(folder);
     private readonly ConcurrentDictionary<string, Lazy<Texture2D>> _textures = new();
     private readonly ConcurrentDictionary<string, Lazy<ArrayMesh>> _meshes = new();
     private readonly ConcurrentDictionary<string, Lazy<(List<(Mesh Mesh, Transform3D At)> Parts, float Height)>> _scenery = new();
     private readonly ConcurrentDictionary<string, Lazy<Shader>> _shaders = new();
+
+    /// <summary>The water of what was loaded.</summary>
+    public MovingWater Water => _water;
 
     /// <summary>Loads the course, whose maps <paramref name="places"/> (course-maps.json) puts in blocks.</summary>
     public Node3D Load(string places, CancellationToken cancellation = default)
@@ -280,6 +284,7 @@ internal sealed class CourseLoader(string folder, Func<string, string> shader, b
             // The builder's faces wind the other way from Godot's, so both sides are drawn
             CullMode = BaseMaterial3D.CullModeEnum.Disabled, Roughness = 1,
         };
+        _water.Add(material, look.Image);
         if (look.Layer is not ("under" or "water"))
         {
             (material.Transparency, material.AlphaScissorThreshold) = (BaseMaterial3D.TransparencyEnum.AlphaScissor, 0.5f);

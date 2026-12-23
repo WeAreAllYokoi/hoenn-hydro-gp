@@ -258,7 +258,7 @@ public partial class RoyaleView : Node3D
     private void PlaceThrown(Royale round)
     {
         // Thrown balls
-        _thrown?.Place(round.Balls.Select(b => World(b.X, b.Y) + Vector3.Up * 10));
+        _thrown?.Place(round.Balls.Select(b => World(b.X, b.Y) + Vector3.Up * 10), _frame % 20);
         // Thrown Electrode, flying or floating where it landed
         while (_thrownElectrodes.Count < round.Electrodes.Count)
         {

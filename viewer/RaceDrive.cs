@@ -173,7 +173,7 @@ public partial class RaceDrive : Node3D
 
         (ViewButtons Button, Key Key, JoyButton Joy)[] buttons =
         [
-            (ViewButtons.Bottom, Key.X, JoyButton.A), (ViewButtons.Right, Key.Z, JoyButton.B), (ViewButtons.Top, Key.V, JoyButton.Y),
+            (ViewButtons.Bottom, Key.X, JoyButton.A), (ViewButtons.Left, Key.C, JoyButton.X), (ViewButtons.Top, Key.V, JoyButton.Y),
             (ViewButtons.LeftShoulder, Key.A, JoyButton.LeftShoulder), (ViewButtons.RightShoulder, Key.S, JoyButton.RightShoulder),
             (ViewButtons.Start, Key.Enter, JoyButton.Start),
         ];
@@ -190,10 +190,11 @@ public partial class RaceDrive : Node3D
 
         _starts = held.HasFlag(ViewButtons.Start) && !_held.HasFlag(ViewButtons.Start);
         _held = held;
-        // The arrow keys are the stick, as in the game window
-        static float Tilt(Key less, Key more, float stick) => Input.IsKeyPressed(less) ? -1 : Input.IsKeyPressed(more) ? 1 : stick;
-        float steer = Tilt(Key.Left, Key.Right, Input.GetJoyAxis(0, JoyAxis.LeftX));
-        _controls = new ViewControls(held, _presses, (steer, Tilt(Key.Down, Key.Up, -Input.GetJoyAxis(0, JoyAxis.LeftY))), (0, 0), 0,
+        // The arrow keys and the D-pad are the stick, as in the game window
+        static float Tilt((Key Key, JoyButton Joy) less, (Key Key, JoyButton Joy) more, float stick) =>
+            Input.IsKeyPressed(less.Key) || Input.IsJoyButtonPressed(0, less.Joy) ? -1 : Input.IsKeyPressed(more.Key) || Input.IsJoyButtonPressed(0, more.Joy) ? 1 : stick;
+        float steer = Tilt((Key.Left, JoyButton.DpadLeft), (Key.Right, JoyButton.DpadRight), Input.GetJoyAxis(0, JoyAxis.LeftX));
+        _controls = new ViewControls(held, _presses, (steer, Tilt((Key.Down, JoyButton.DpadDown), (Key.Up, JoyButton.DpadUp), -Input.GetJoyAxis(0, JoyAxis.LeftY))), (0, 0), 0,
             Input.IsKeyPressed(Key.E) ? 1 : Input.GetJoyAxis(0, JoyAxis.TriggerRight));
     }
 
@@ -203,7 +204,7 @@ public partial class RaceDrive : Node3D
     private static ViewControls Controls(ushort keys)
     {
         ViewButtons Button(ushort key, ViewButtons button) => (keys & key) != 0 ? button : 0;
-        var held = Button(BoatRace.KeyA, ViewButtons.Bottom) | Button(BoatRace.KeyB, ViewButtons.Right) | Button(RaceItems.KeyThrow, ViewButtons.RightShoulder)
+        var held = Button(BoatRace.KeyA, ViewButtons.Bottom) | Button(BoatRace.KeyB, ViewButtons.Left) | Button(RaceItems.KeyThrow, ViewButtons.RightShoulder)
             | Button(RaceItems.KeyDive, ViewButtons.LeftShoulder);
         return new ViewControls(held, [], ((keys & BoatRace.KeyRight) != 0 ? 1 : (keys & BoatRace.KeyLeft) != 0 ? -1 : 0, 0), (0, 0), 0, (keys & BoatRace.KeyBoost) != 0 ? 1 : 0);
     }

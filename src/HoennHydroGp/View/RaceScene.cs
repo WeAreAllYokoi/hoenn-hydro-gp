@@ -21,6 +21,12 @@ internal sealed class RaceScene : IDisposable
     // while a boost lasts, and more for the turbo
     private const float Fov = 53.13f, Pitch = 26.57f, BoostFov = 7, TurboFov = 16;
 
+    // A wall shakes the camera by the speed it was hit at, up to this far, and this much of it is left each frame
+    private const float MostShake = 3, ShakeKept = 0.86f;
+
+    // The player's own ball shows from this far ahead of them
+    private const float BallShows = 12;
+
     // A corrected boat glides to its right place: what is left of the way each frame
     private const float Glide = 0.85f;
 
@@ -31,12 +37,15 @@ internal sealed class RaceScene : IDisposable
     // straight to the dark. The results come after that
     private const float Dark = 0.5f, Bright = 0.6f, TimeUp = 1.5f, Dive = 0.6f, BeforeResults = 0.5f;
 
+    // How long the start line stays after GO, in frames. The course comes back past it later, where it would look like the end of a lap
+    private const int StartLineStays = 4 * SharedRace.FramesPerSecond;
+
     // How long GO! stays, in frames
     private const int GoStays = 60;
 
-    private sealed record Shown(LoadedCourse Course, FinishScene Finish);
+    private sealed record Shown(LoadedCourse Course, FinishScene Finish, Node3D StartLine);
 
-    private readonly record struct Pose(Vector3 Ship, Vector3 Camera, Vector3 Forward);
+    private readonly record struct Pose(Vector3 Ship, Vector3 Camera, Vector3 Forward, float Lean);
 
     private readonly Node3D _root, _above = new() { Name = "Sea" };
     private readonly Camera3D _camera = new() { Near = 4, Far = 30_000, Fov = Fov };
@@ -56,7 +65,8 @@ internal sealed class RaceScene : IDisposable
     private Pose _before, _now;
     private Vector3 _glide;
     private ushort _keys;
-    private bool _fired, _hit, _isTilted;
+    private bool _fired, _hit, _threw, _bumped, _isTilted;
+    private float _shake;
     private double? _sceneSince;
     private float _boostFov;
     private int _cameraMode = 1, _scroll;
@@ -91,7 +101,8 @@ internal sealed class RaceScene : IDisposable
         _hud.Map = loaded.Map;
         _above.AddChild(loaded.Course);
         _above.AddChild(loaded.RingNodes);
-        _above.AddChild(RaceRings.StartLine(new Vector3(RaceCourse.LineX, 0, RaceCourse.LineZ)));
+        var startLine = RaceRings.StartLine(new Vector3(RaceCourse.LineX, 0, RaceCourse.LineZ));
+        _above.AddChild(startLine);
         _above.AddChild(FinishScene.WaterfallFoam());
         foreach (var node in loaded.Weather)
         {
@@ -99,7 +110,7 @@ internal sealed class RaceScene : IDisposable
         }
 
         _root.AddChild(loaded.Underwater);
-        _shown = new Shown(loaded, new FinishScene(loaded.Underwater));
+        _shown = new Shown(loaded, new FinishScene(loaded.Underwater), startLine);
         _camera.Current = true;
     }
 
@@ -111,6 +122,7 @@ internal sealed class RaceScene : IDisposable
         _own = own;
         var me = race.Racers[_opening.Me];
         _hit |= me.Doing.HasFlag(RacerDoing.HitNow);
+        _threw |= me.Doing.HasFlag(RacerDoing.ThrewNow);
         bool wasRacing = _prediction.IsRacing;
         var (x, y) = _prediction.Correct(race, own, me.Doing.HasFlag(RacerDoing.Out));
         if (wasRacing || _prediction.IsRacing)
@@ -163,8 +175,10 @@ internal sealed class RaceScene : IDisposable
             PlaceMe(me, scene, isFinisher);
         }
 
-        _others.Place(_frames.Next(), IsInTheWay);
+        _others.Place(_frames.Next(), IsInTheWay, at => (at - _now.Ship).Dot(_now.Forward) > BallShows);
         _items.Place(newest.Pickups, _tick);
+        shown.StartLine.Visible = newest.Phase is RacePhase.Waiting or RacePhase.Countdown || newest.Phase == RacePhase.Racing && newest.Clock < StartLineStays;
+        shown.Course.Water.Show(_tick);
         shown.Course.Rings.Show(Math.Min(me.Rings, _course.Rings.Count - 1));
         if (isUnder)
         {
@@ -190,9 +204,15 @@ internal sealed class RaceScene : IDisposable
             _keys = RaceControls.Keys(frame.Controls);
             var boat = _prediction.Boat;
             _fired |= _prediction.IsRacing && boat.Fired;
+            _shake *= ShakeKept;
+            if (_prediction.IsRacing && boat.Bump > SharedRace.LeastSplash)
+            {
+                (_bumped, _shake) = (true, Math.Min(boat.Bump / 256f, MostShake));
+            }
+
             (_before, _now) = (_now, PoseNow());
             _glide *= Glide;
-            _boostFov = Mathf.Lerp(_boostFov, boat.BoostFrames > 0 && _prediction.IsRacing ? boat.Turbo ? TurboFov : BoostFov : 0, 0.12f);
+            _boostFov = Mathf.Lerp(_boostFov, (boat.BoostFrames > 0 || boat.IsDriftBoosting) && _prediction.IsRacing ? boat.Turbo ? TurboFov : BoostFov : 0, 0.12f);
             _tick++;
         }
     }
@@ -202,7 +222,7 @@ internal sealed class RaceScene : IDisposable
         var boat = _prediction.Boat;
         var (x, y) = Items.Forward(boat);
         var ship = _ground.World(boat.Ship.X / 256f, boat.Ship.Z / 256f);
-        return new Pose(ship, _ground.World(boat.Camera.X / 256f, boat.Camera.Z / 256f) + Vector3.Up * (boat.Camera.Y / 256f * RaceCourse.UnitsPerPixel) - ship, new Vector3(x, 0, y));
+        return new Pose(ship, _ground.World(boat.Camera.X / 256f, boat.Camera.Z / 256f) + Vector3.Up * (boat.Camera.Y / 256f * RaceCourse.UnitsPerPixel) - ship, new Vector3(x, 0, y), boat.AngleOffset);
     }
 
     private void PlaceMe(RacerNow me, float scene, bool isFinisher)
@@ -223,9 +243,6 @@ internal sealed class RaceScene : IDisposable
             isDiving = scene >= IntoWaterfall;
         }
 
-        _look.Place(ship, forward, (int)_tick, new RiderState(_cameraMode != 4, isDiving, me.SpinFrames, me.SafeFrames, me.Hits, _hit, _fired, boat.Turbo, boat.BoostFrames,
-            IsStill: !_prediction.IsRacing && !isFinisher));
-        (_hit, _fired) = (false, false);
         switch (_cameraMode)
         {
             case 2 or 3:
@@ -246,6 +263,12 @@ internal sealed class RaceScene : IDisposable
         }
 
         _camera.Fov += _boostFov;
+        _camera.Position += Vector3.Up * (_shake * Mathf.Sin((float)(_tick + _steps) * 1.9f));
+        // After the camera, which the picture turns to
+        _look.Place(ship, forward, (int)_tick, new RiderState(_cameraMode != 4, isDiving, me.SpinFrames, me.SafeFrames, me.Hits, _hit, _fired, boat.Turbo, boat.BoostFrames,
+            IsStill: !_prediction.IsRacing && !isFinisher, Lean: Mathf.Lerp(_before.Lean, _now.Lean, part), Threw: _threw, Bumped: _bumped,
+            Drifting: _prediction.IsRacing && boat.IsDrifting, DriftCharge: _prediction.IsRacing && !isDiving ? boat.DriftCharge : 0));
+        (_hit, _fired, _threw, _bumped) = (false, false, false, false);
     }
 
     // Whether a racer behind the player would fill the picture: between them and the camera, or beside the camera itself

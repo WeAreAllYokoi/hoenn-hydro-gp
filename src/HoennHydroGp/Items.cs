@@ -63,7 +63,7 @@ internal sealed class ThrownBall(int thrower, int target, float x, float y, floa
 /// <param name="DiveFrames">How long a dive keeps a rider under.</param>
 /// <param name="DiveDrag">Speed a diver keeps each frame, out of 256 (256: no slowing).</param>
 /// <param name="ThrowRange">How far a throw looks for a target, in pixels.</param>
-/// <param name="BallSpeed">A thrown ball's speed in pixels a frame (racers top out at 1.5).</param>
+/// <param name="BallSpeed">A thrown ball's speed in pixels a frame (boats top out at about 2.6, and at 4 with a boost).</param>
 /// <param name="BallLifeFrames">How long a thrown ball flies before it drops.</param>
 internal readonly record struct ItemRules(int DivesHeld, int BallsHeld, int DiveFrames, int DiveDrag, int ThrowRange, float BallSpeed,
     int BallLifeFrames);

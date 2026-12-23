@@ -1,3 +1,4 @@
+using ADMG101.ModApi.Guest;
 using EmeraldExpansion.Sdk;
 using EmeraldExpansion.Sdk.Maps;
 
@@ -26,6 +27,9 @@ internal sealed class MapLayout
 /// other data, and no map uses them.
 /// </summary>
 internal sealed record Tileset(string Name, byte[][] Tiles, (byte R, byte G, byte B)[][] Palettes, ushort[] Metatiles, uint[] Attributes);
+
+/// <summary>Tiles the game changes as time passes: where they start in their tileset, and their pictures in turn.</summary>
+internal sealed record MovingTiles(int First, byte[][][] Frames);
 
 /// <summary>The course's maps and tilesets, read from the player's own game. Read it on the game's thread.</summary>
 internal sealed class GameData(ExpansionGame game)
@@ -59,6 +63,33 @@ internal sealed class GameData(ExpansionGame game)
         };
     }
 
+    /// <summary>The pictures the sea and its edges go through, each for 16 frames of the game.</summary>
+    public const int WaterFrames = 8;
+
+    // The general tileset's water, its edge on sand and its edge on land (src/tileset_anims.c), with their first tile and how many
+    private static readonly (string Symbol, int First, int Count, int Frames)[] Water =
+    [
+        ("gTilesetAnims_General_Water", 432, 30, 8), ("gTilesetAnims_General_SandWaterEdge", 464, 10, 8),
+        ("gTilesetAnims_General_LandWaterEdge", 480, 10, 4),
+    ];
+
+    /// <summary>The sea's moving tiles, all in the general tileset.</summary>
+    public IReadOnlyList<MovingTiles> MovingWater() =>
+    [
+        .. Water.Select(water => new MovingTiles(water.First, [.. Enumerable.Range(0, WaterFrames).Select(frame =>
+        {
+            uint at = Guest.Memory.Read32(game.Symbols.Address(water.Symbol) + (uint)(frame % water.Frames * 4));
+            var bytes = Enumerable.Range(0, water.Count * TileBytes).Select(i => Guest.Memory.Read8(at + (uint)i)).ToArray();
+            return Unpacked(bytes);
+        })])),
+    ];
+
+    private const int TileBytes = 32;
+
+    // 4-bit tiles, the left pixel in the low half, as a byte a pixel
+    private static byte[][] Unpacked(byte[] packed) =>
+        [.. packed.Chunk(TileBytes).Select(tile => Enumerable.Range(0, 64).Select(i => (byte)(tile[i / 2] >> (i % 2 * 4) & 15)).ToArray())];
+
     private Tileset Read(uint address, TilesetArt art)
     {
         if (_tilesets.TryGetValue(address, out var known))
@@ -67,15 +98,7 @@ internal sealed class GameData(ExpansionGame game)
         }
 
         string? name = TilesetNames.FirstOrDefault(t => game.Symbols.TryGetAddress(t.Symbol, out uint at) && at == address).Name;
-        var tiles = new byte[art.Tiles.Length / 32][];
-        for (int t = 0; t < tiles.Length; t++)
-        {
-            tiles[t] = new byte[64];
-            for (int i = 0; i < 64; i++)
-            {
-                tiles[t][i] = (byte)(art.Tiles[t * 32 + i / 2] >> (i % 2 * 4) & 15);
-            }
-        }
+        byte[][] tiles = Unpacked(art.Tiles);
 
         // The game gives a map 13 palettes; an entry can name 16, and the last three stay black
         var palettes = new (byte, byte, byte)[16][];

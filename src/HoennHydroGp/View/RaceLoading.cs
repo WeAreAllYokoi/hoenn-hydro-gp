@@ -9,12 +9,14 @@ namespace EmeraldExpansion.Mods.WaterRace.View;
 /// <param name="Underwater">The sea floor the race ends on.</param>
 /// <param name="RingNodes">The node <paramref name="Rings"/> are under.</param>
 /// <param name="Map">The course from above.</param>
-internal sealed record LoadedCourse(Node3D Course, IReadOnlyList<Node> Weather, Node3D Underwater, RaceRings Rings, Node3D RingNodes, Texture2D Map);
+/// <param name="Water">Its moving sea.</param>
+internal sealed record LoadedCourse(Node3D Course, IReadOnlyList<Node> Weather, Node3D Underwater, RaceRings Rings, Node3D RingNodes, Texture2D Map,
+    MovingWater Water);
 
 /// <summary>Loads the course off the main thread and draws it once out of sight (<see cref="WarmUp"/>). Every member is for the main thread.</summary>
 internal sealed class RaceLoading
 {
-    private sealed record Parts(Node3D Course, IReadOnlyList<Node> Weather, Node3D Underwater, RaceRings Rings, Node3D RingNodes);
+    private sealed record Parts(Node3D Course, IReadOnlyList<Node> Weather, Node3D Underwater, RaceRings Rings, Node3D RingNodes, MovingWater Water);
 
     private readonly CancellationTokenSource _cancelled = new();
     private readonly RaceViewFiles _files;
@@ -52,7 +54,7 @@ internal sealed class RaceLoading
             ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_warmUp.Node);
         }
 
-        return _warmUp.IsDone ? new LoadedCourse(parts.Course, parts.Weather, parts.Underwater, parts.Rings, parts.RingNodes, _warmUp.Finish()) : null;
+        return _warmUp.IsDone ? new LoadedCourse(parts.Course, parts.Weather, parts.Underwater, parts.Rings, parts.RingNodes, _warmUp.Finish(), parts.Water) : null;
     }
 
     /// <summary>Stops the loading and lets go of all it made. Only before <see cref="Finished"/> has given the course.</summary>
@@ -80,7 +82,7 @@ internal sealed class RaceLoading
         {
             await Task.WhenAll(course, underwater, rings).ConfigureAwait(false);
             _parts = new Parts(await course.ConfigureAwait(false), [.. loader.Weather()], await underwater.ConfigureAwait(false),
-                await rings.ConfigureAwait(false), ringNodes);
+                await rings.ConfigureAwait(false), ringNodes, loader.Water);
         }
         catch
         {

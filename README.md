@@ -115,9 +115,13 @@ COURSE_RACE=drive godot --path viewer -- <output folder> src/CourseBuilder/cours
 ```
 
 runs the race a server runs and the view a player sees, against seven stand-ins, with no server. `COURSE_RACE=pilot` lets a
-stand-in drive. Arrow keys steer, X accelerates, Z brakes, E fires a boost, S throws, A dives, V changes the camera and Enter
-starts again. On a controller: the left stick, A, B, the right trigger, the right and left shoulder buttons, Y and
-Menu. Braking while steering is a drift: it turns harder the longer it's held.
+stand-in drive. Arrow keys steer, X accelerates, C brakes, E fires a boost, S throws, A dives, V changes the camera and Enter
+starts again. On a controller: the left stick or the D-pad, A, X, the right trigger, the right and left shoulder buttons, Y and
+Menu, by the names on an Xbox one.
+
+The longer the engine runs, the faster the boat gets and the wider it turns. The brake with the engine on is a drift: the boat
+turns far sharper at no loss of speed, and holding one to a side for a while charges a boost, which fires as the brake is let
+go.
 
 Every three rings in a row earn a boost, up to three, shown as yellow arrows over the place; crossing a ring's line close beside it
 starts the count again. Three quick taps of the engine, or the boost button, use one boost, or, with all three held, the turbo.

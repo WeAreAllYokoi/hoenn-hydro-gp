@@ -47,10 +47,10 @@ internal sealed class CoursePreparation(Mod mod, ExpansionGame game) : IViewPrep
             var maps = JsonSerializer.Deserialize<Dictionary<string, int[]>>(mod.ReadFile(Maps))
                 ?? throw new InvalidDataException($"{Maps} holds no maps.");
             var data = new GameData(game);
-            CourseInput.Write(data, maps, Path.Combine(work, "input"));
+            CourseInput.Write(data, maps, Path.Combine(work, "input"), moves: true);
             if (forView)
             {
-                CourseInput.Write(data, BuiltCourse.Underwater, Path.Combine(work, "input-underwater"));
+                CourseInput.Write(data, BuiltCourse.Underwater, Path.Combine(work, "input-underwater"), moves: false);
                 ViewPictures.Write(game, Path.Combine(course, BuiltCourse.PicturesFolder));
                 Directory.CreateDirectory(Path.Combine(course, BuiltCourse.UnderwaterFolder));
             }

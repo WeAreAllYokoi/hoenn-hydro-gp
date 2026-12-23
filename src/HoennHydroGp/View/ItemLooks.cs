@@ -9,8 +9,11 @@ internal sealed class ThrownBallLooks(Node3D parent, Texture2D ball)
 {
     private readonly List<(Sprite3D Sprite, CpuParticles3D Trail)> _looks = [];
 
-    /// <summary>Shows a ball at each of <paramref name="balls"/>.</summary>
-    public void Place(IEnumerable<Vector3> balls)
+    // How far a ball turns each frame: once round in a third of a second
+    private const float Spin = Mathf.Tau / 20;
+
+    /// <summary>Shows a ball at each of <paramref name="balls"/>, in the race's frame <paramref name="frame"/>.</summary>
+    public void Place(IEnumerable<Vector3> balls, float frame)
     {
         int n = 0;
         foreach (var at in balls)
@@ -20,27 +23,37 @@ internal sealed class ThrownBallLooks(Node3D parent, Texture2D ball)
                 var s = new Sprite3D
                 {
                     Texture = ball, Vframes = 3, PixelSize = 1f, TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-                    Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Shaded = false, AlphaCut = SpriteBase3D.AlphaCutMode.Discard,
+                    Shaded = false, AlphaCut = SpriteBase3D.AlphaCutMode.Discard,
                 };
                 var trail = new CpuParticles3D
                 {
                     Mesh = new SphereMesh { Radius = 0.9f, Height = 1.8f, RadialSegments = 6, Rings = 3, Material = WhiteFade() },
-                    Amount = 30, Lifetime = 0.35, LocalCoords = false, Gravity = Vector3.Zero, Spread = 180, InitialVelocityMin = 0,
+                    // Short, or a racer drives through the trail of their own throw
+                    Amount = 10, Lifetime = 0.1, LocalCoords = false, Gravity = Vector3.Zero, Spread = 180, InitialVelocityMin = 0,
                     InitialVelocityMax = 3, ColorRamp = Fade(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 };
+                s.Visible = false;
                 parent.AddChild(s);
                 parent.AddChild(trail);
                 _looks.Add((s, trail));
             }
             var (sprite, sparks) = _looks[n++];
+            (sprite.Position, sparks.Position) = (at, at);
             if (!sprite.Visible)
             {
-                sprite.Position = at;
+                // Another throw: nothing of the last one's is left behind
                 sprite.ResetPhysicsInterpolation();
+                sparks.ResetPhysicsInterpolation();
+                sparks.Restart();
+                sprite.Visible = true;
             }
-            sprite.Visible = true;
-            sprite.Position = at;
-            sparks.Position = at;
+
+            // Turned to the camera, and spinning
+            if (sprite.GetViewport()?.GetCamera3D() is { } camera)
+            {
+                sprite.Basis = camera.GlobalBasis * new Basis(Vector3.Back, -frame * Spin);
+            }
+
             sparks.Emitting = true;
         }
         for (int i = n; i < _looks.Count; i++)

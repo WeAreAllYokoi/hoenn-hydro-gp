@@ -645,17 +645,55 @@ local function run(args)
       end
     end end
   end
+  -- A picture's moving water: the tileset's picture with its moving metatiles as each later frame has them
+  local WATER_FRAMES, moving, laterOf = 8, {}, {}
+  local function later(pair)
+    if not laterOf[pair] then
+      laterOf[pair] = {}
+      for f = 1, WATER_FRAMES - 1 do
+        laterOf[pair][f] = loadImage(inRoot .. '/atlas/' .. pair .. '-under-' .. f .. '.png')
+      end
+    end
+    return laterOf[pair]
+  end
   if sea then
     local pair, mid = sea:match('^(.+)#(%d+)$')
     local ts = require('src.core.game3.tileset_native').get(pair)
     local tile = love.image.newImageData(16, 16)
     tile:paste(ts.imageData, 0, 0, tonumber(mid) % ts.cols * 16, math.floor(tonumber(mid) / ts.cols) * 16, 16, 16)
     writeFile(outRoot .. '/sea.png', tile:encode('png'):getString())
+    if #(HOST.atlas(pair).moving) > 0 then
+      for f, img in ipairs(later(pair)) do
+        tile:paste(img, 0, 0, tonumber(mid) % ts.cols * 16, math.floor(tonumber(mid) / ts.cols) * 16, 16, 16)
+        writeFile(outRoot .. '/sea-' .. f .. '.png', tile:encode('png'):getString())
+      end
+      moving[#moving + 1] = 'sea.png'
+    end
   end
   local cells = ffi.new('uint8_t[?]', gw * gh)
   for k = 1, gw * gh do cells[k - 1] = grid[k] end
   writeFile(outRoot .. '/water.bin', ffi.string(ffi.new('int32_t[4]', gx, gy, gw, gh), 16) .. ffi.string(cells, gw * gh))
   for _, img in ipairs(imageList) do writeFile(outRoot .. '/' .. images[img], img:encode('png'):getString()) end
+  local pairsDone = {}
+  for id in pairs(placed) do
+    local pair = HOST.maps[id].pair
+    local ts = require('src.core.game3.tileset_native').get(pair)
+    local name, mids = images[ts.imageData], HOST.atlas(pair).moving
+    if not pairsDone[pair] and name and #mids > 0 then
+      pairsDone[pair] = true
+      for f, img in ipairs(later(pair)) do
+        local moved = ts.imageData:clone()
+        for _, mid in ipairs(mids) do
+          local x, y = mid % ts.cols * 16, math.floor(mid / ts.cols) * 16
+          moved:paste(img, x, y, x, y, 16, 16)
+        end
+        writeFile(outRoot .. '/' .. name:gsub('%.png$', '-' .. f .. '.png'), moved:encode('png'):getString())
+      end
+      moving[#moving + 1] = name
+    end
+  end
+  -- water.json: the pictures that have later frames, each beside it as <name>-1.png to -7.png
+  writeFile(outRoot .. '/water.json', #moving > 0 and '["' .. table.concat(moving, '", "') .. '"]\n' or '[]\n')
   for _, s in ipairs(notes) do if not s:find('^load ') then print('  ' .. s) end end
   print(string.format('%d pictures, %d models placed %d times', #imageList, modelCount, copies))
 end

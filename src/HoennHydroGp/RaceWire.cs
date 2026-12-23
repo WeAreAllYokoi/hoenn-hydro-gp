@@ -117,6 +117,13 @@ internal enum RacerDoing : byte
 
     /// <summary>A Poké Ball hit them in this very frame.</summary>
     HitNow = 16,
+
+    /// <summary>They threw a Poké Ball in this very frame.</summary>
+    ThrewNow = 32,
+
+    /// <summary>They hit a wall in this very frame, fast enough to splash.</summary>
+    BumpedNow = 64,
+    Drifting = 128,
 }
 
 /// <summary>One racer in one frame. Places are in the boat's own fixed point, 256 to a pixel.</summary>
@@ -166,9 +173,9 @@ internal sealed record RacerOwn(uint ControlsNumber, LeaveQuestion Leaving, int 
 /// <summary>A frame of a race.</summary>
 /// <param name="Clock">Frames since GO; in the countdown, frames until it.</param>
 /// <param name="Pickups">What floats in the rings: each one's kind, its ring and its place across it (<see cref="ItemSpot"/>).</param>
-/// <param name="Balls">The Poké Balls in the air, in pixels.</param>
+/// <param name="Balls">The Poké Balls in the air, in pixels, and who threw each.</param>
 internal sealed record RaceFrame(RacePhase Phase, int Clock, IReadOnlyList<RacerNow> Racers, IReadOnlyList<(PickupKind Kind, int Ring, int Across)> Pickups,
-    IReadOnlyList<(float X, float Y)> Balls)
+    IReadOnlyList<(float X, float Y, int Thrower)> Balls)
 {
     // A ball's place is sent in sixteenths of a pixel
     private const float BallParts = 16;
@@ -205,10 +212,11 @@ internal sealed record RaceFrame(RacePhase Phase, int Clock, IReadOnlyList<Racer
         }
 
         writer.Write((byte)Balls.Count);
-        foreach (var (x, y) in Balls)
+        foreach (var (x, y, thrower) in Balls)
         {
             writer.Write((ushort)Math.Clamp(x * BallParts, 0, ushort.MaxValue));
             writer.Write((ushort)Math.Clamp(y * BallParts, 0, ushort.MaxValue));
+            writer.Write((byte)thrower);
         }
 
         return packed.ToArray();
@@ -227,7 +235,7 @@ internal sealed record RaceFrame(RacePhase Phase, int Clock, IReadOnlyList<Racer
             int what = from.ReadByte();
             return ((PickupKind)(what >> 2), (int)from.ReadByte(), (what & 3) - 1);
         });
-        var balls = reader.ReadMany(reader.ReadByte(), from => (from.ReadUInt16() / BallParts, from.ReadUInt16() / BallParts));
+        var balls = reader.ReadMany(reader.ReadByte(), from => (from.ReadUInt16() / BallParts, from.ReadUInt16() / BallParts, (int)from.ReadByte()));
         return (new RaceFrame(phase, clock, racers, pickups, balls), RacerOwn.Unpack(reader));
     }
 }

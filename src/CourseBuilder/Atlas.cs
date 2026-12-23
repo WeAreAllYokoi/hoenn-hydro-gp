@@ -82,6 +82,13 @@ internal sealed class TilesetAtlas
         }
     }
 
+    /// <summary>Whether a metatile's picture differs between two atlases.</summary>
+    public static bool Differs(ImageData a, ImageData b, int mid)
+    {
+        int left = mid % Columns * 16 * 4, top = mid / Columns * 16, row = Columns * 16 * 4;
+        return Enumerable.Range(top, 16).Any(y => !a.Rgba.AsSpan(y * row + left, 16 * 4).SequenceEqual(b.Rgba.AsSpan(y * row + left, 16 * 4)));
+    }
+
     // Little colour: the largest channel at most a quarter above the smallest
     private static bool Grey((byte R, byte G, byte B) c)
     {

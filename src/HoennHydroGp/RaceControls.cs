@@ -13,7 +13,7 @@ internal static class RaceControls
     /// <summary>The race's controls, as the game window's Controls page lists them.</summary>
     public static readonly IReadOnlyList<ViewControl> Named =
     [
-        new("Steer", ViewControlInput.LeftStick), new("Accelerate", ViewControlInput.Bottom), new("Brake", ViewControlInput.Right),
+        new("Steer", ViewControlInput.LeftStick), new("Accelerate", ViewControlInput.Bottom), new("Brake", ViewControlInput.Left),
         new("Boost", ViewControlInput.RightTrigger), new("Throw", ViewControlInput.RightShoulder), new("Dive", ViewControlInput.LeftShoulder),
         new("Camera", ViewControlInput.Top), new("Leave", ViewControlInput.Start),
     ];
@@ -25,7 +25,8 @@ internal static class RaceControls
         // A press and release between two frames counts as held for one
         void Add(ViewButtons button, ushort key) => keys |= controls.IsHeld(button) || controls.Presses(button) > 0 ? key : 0;
         Add(ViewButtons.Bottom, BoatRace.KeyA);
-        Add(ViewButtons.Right, BoatRace.KeyB);
+        // Beside the engine's, so that one thumb holds both in a drift
+        Add(ViewButtons.Left, BoatRace.KeyB);
         Add(ViewButtons.RightShoulder, RaceItems.KeyThrow);
         Add(ViewButtons.LeftShoulder, RaceItems.KeyDive);
         keys |= controls.RightTrigger > Pulled ? BoatRace.KeyBoost : 0;
@@ -33,7 +34,7 @@ internal static class RaceControls
     }
 
     // Eighths of a full turn. The first half of the stick's way does a quarter of it, for small corrections
-    private static int Steer(float tilt)
+    public static int Steer(float tilt)
     {
         float part = Math.Clamp((Math.Abs(tilt) - Tilted) / (FullyTilted - Tilted), 0, 1);
         return Math.Sign(tilt) * (int)MathF.Ceiling(part * part * BoatRace.FullSteer);

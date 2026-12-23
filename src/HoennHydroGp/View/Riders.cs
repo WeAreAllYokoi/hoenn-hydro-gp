@@ -7,7 +7,13 @@ namespace EmeraldExpansion.Mods.WaterRace.View;
 /// <summary>A racer's pictures: from behind, each side, the front, and diving; each with a white flash for hits.</summary>
 internal sealed class RiderPictures
 {
-    public required Texture2D Back, Left, Front, Right, Diver, Flash;
+    public required Texture2D Back, Left, Front, Right, Diver;
+
+    // Each picture but the diver's as a hit flashes it
+    private readonly Dictionary<Texture2D, Texture2D> _flashes = [];
+
+    /// <summary>A picture in the white of a hit.</summary>
+    public Texture2D Flash(Texture2D picture) => _flashes.GetValueOrDefault(picture, picture);
 
     /// <summary>A racer's pictures as their game has them (<see cref="RacerLook"/>).</summary>
     public static RiderPictures Of(RacerLook look)
@@ -38,19 +44,28 @@ internal sealed class RiderPictures
                 var c = diver.GetPixel(x, y);
                 diver.SetPixel(x, y, c with { A = c.A * 0.45f });
             }
-        var flash = (Image)b.Duplicate();
+        var pictures = new RiderPictures
+        {
+            Back = ImageTexture.CreateFromImage(b), Left = Texture((Image)left.Duplicate(), tint), Front = Texture((Image)front.Duplicate(), tint),
+            Right = Texture((Image)right.Duplicate(), tint), Diver = ImageTexture.CreateFromImage(Tinted(diver, tint)),
+        };
+        foreach (var picture in new[] { pictures.Back, pictures.Left, pictures.Front, pictures.Right })
+        {
+            pictures._flashes[picture] = ImageTexture.CreateFromImage(Whitened(picture.GetImage()));
+        }
+
+        return pictures;
+    }
+
+    private static Image Whitened(Image flash)
+    {
         for (int y = 0; y < flash.GetHeight(); y++)
             for (int x = 0; x < flash.GetWidth(); x++)
             {
                 var c = flash.GetPixel(x, y);
                 if (c.A > 0) flash.SetPixel(x, y, c.Lerp(Colors.White, 0.75f) with { A = c.A });
             }
-        return new RiderPictures
-        {
-            Back = ImageTexture.CreateFromImage(b), Left = Texture((Image)left.Duplicate(), tint), Front = Texture((Image)front.Duplicate(), tint),
-            Right = Texture((Image)right.Duplicate(), tint), Diver = ImageTexture.CreateFromImage(Tinted(diver, tint)),
-            Flash = ImageTexture.CreateFromImage(flash),
-        };
+        return flash;
     }
 
     private static ImageTexture Texture(Image image, Color? tint) => ImageTexture.CreateFromImage(Prepared(image, tint));
@@ -76,19 +91,35 @@ internal sealed class RiderPictures
 
 /// <summary>What a rider is doing this frame, as the picture shows it.</summary>
 internal readonly record struct RiderState(bool Visible, bool Diving, int SpinFrames, int SafeFrames, int Hits, bool HitNow, bool Fired,
-    bool Turbo, int BoostFrames, Color? Modulate = null, bool IsStill = false);
+    bool Turbo, int BoostFrames, Color? Modulate = null, bool IsStill = false, float Lean = 0, bool Threw = false, bool Bumped = false,
+    bool Drifting = false, int DriftCharge = 0);
 
 /// <summary>One racer's picture and effects, added to <paramref name="parent"/>.</summary>
 internal sealed class RiderLook
 {
+    // A racer seen less than this far round from behind or ahead, as a cosine, isn't side on
+    private const float SideOn = 0.64f;
+
     // Pictures at 70% of Emerald's scale (units are the GBA's pixels), as the race's racer
     public const float Scale = 0.7f;
 
     private readonly RiderPictures _pictures;
     private readonly Sprite3D _sprite;
-    private readonly CpuParticles3D _wake, _burst, _trail, _splash, _bubbles;
+    private readonly CpuParticles3D _wake, _burst, _trail, _splash, _bubbles, _sparks;
     private readonly MeshInstance3D _spray;
-    private int _flash, _frame;
+    private int _flash, _frame, _throw, _hop;
+    private bool _wasDrifting;
+
+    // Frames a drift's first hop takes, and how high it goes
+    private const int HopFrames = 14;
+    private const float Hop = 6;
+
+    // A drift's sparks once it is charged for a short boost, and for a long one
+    private static readonly Color Charged = new(0.35f, 0.9f, 1f), FullyCharged = new(1f, 0.55f, 0.1f);
+
+    // Frames a throw's lunge takes, and how far it goes
+    private const int ThrowFrames = 16;
+    private const float Lunge = 5;
 
     public RiderLook(Node3D parent, RiderPictures pictures)
     {
@@ -96,7 +127,6 @@ internal sealed class RiderLook
         _sprite = new Sprite3D
         {
             Texture = pictures.Back, Offset = new Vector2(0, pictures.Back.GetHeight() / 2f - 2), PixelSize = Scale,
-            Billboard = BaseMaterial3D.BillboardModeEnum.FixedY,
             TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest, AlphaCut = SpriteBase3D.AlphaCutMode.Discard, Shaded = false,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
@@ -104,10 +134,11 @@ internal sealed class RiderLook
         _wake = Wake();
         _burst = Spray();
         _trail = Trail();
+        _sparks = Sparks();
         _splash = Spray();
         _bubbles = Bubbles();
         _spray = Ring(14);
-        foreach (var n in new Node3D[] { _wake, _burst, _trail, _splash, _bubbles, _spray }) parent.AddChild(n);
+        foreach (var n in new Node3D[] { _wake, _burst, _trail, _splash, _bubbles, _sparks, _spray }) parent.AddChild(n);
     }
 
     public Sprite3D Sprite => _sprite;
@@ -115,9 +146,13 @@ internal sealed class RiderLook
     /// <summary>Places the picture and effects for a frame: <paramref name="ship"/> where the boat is, heading <paramref name="forward"/>.</summary>
     public void Place(Vector3 ship, Vector3 forward, int frame, RiderState s)
     {
+        // Where the camera sees the racer from: behind them, in front or to a side
+        var seen = ship - (_sprite.GetViewport()?.GetCamera3D()?.GlobalPosition ?? ship - forward);
+        seen = new Vector3(seen.X, 0, seen.Z).Normalized();
+        float away = seen.Dot(forward), across = seen.Cross(forward).Y;
         // The picture: from behind, or turning round once in a spin-out (behind, a side, the front, the other side), or the
         // diver under the water. A hit flashes white; after a spin-out it flickers while it can't be hit.
-        var texture = _pictures.Back;
+        var texture = away > SideOn ? _pictures.Back : away < -SideOn ? _pictures.Front : across > 0 ? _pictures.Left : _pictures.Right;
         if (s.Diving) texture = _pictures.Diver;
         else if (s.SpinFrames > 0)
         {
@@ -126,9 +161,18 @@ internal sealed class RiderLook
         }
         if (s.HitNow) _flash = 12;
         // The window can draw one of the race's frames more than once
-        if (_flash > 0 && frame != _frame) _flash--;
+        if (frame != _frame)
+        {
+            _flash = Math.Max(0, _flash - 1);
+            _throw = Math.Max(0, _throw - 1);
+            _hop = Math.Max(0, _hop - 1);
+        }
+
         _frame = frame;
-        if (_flash % 6 >= 3 && !s.Diving) texture = _pictures.Flash;
+        if (s.Threw) _throw = ThrowFrames;
+        if (s.Drifting && !_wasDrifting) _hop = HopFrames;
+        _wasDrifting = s.Drifting;
+        if (_flash % 6 >= 3 && !s.Diving) texture = _pictures.Flash(texture);
         if (_sprite.Texture != texture)
         {
             _sprite.Texture = texture;
@@ -137,8 +181,12 @@ internal sealed class RiderLook
         _sprite.Visible = s.Visible && !(s.SafeFrames > 0 && frame / 3 % 2 == 0);
         _sprite.AlphaCut = s.Diving ? SpriteBase3D.AlphaCutMode.Disabled : SpriteBase3D.AlphaCutMode.Discard;
         float sink = s.Diving ? 4 : 0;
-        _sprite.Position = ship + Vector3.Up * (0.5f + Bob(frame) * Scale - sink);
-        _sprite.Scale = new Vector3(1, Upright(_sprite), 1);
+        // A throw: a lunge ahead and back, with a hop
+        float lunge = Mathf.Sin(Mathf.Pi * (ThrowFrames - _throw) / ThrowFrames);
+        _sprite.Position = ship + forward * (Lunge * lunge) + Vector3.Up * (0.5f + Bob(frame) * Scale + lunge * 3 + Hop * Mathf.Sin(Mathf.Pi * (HopFrames - _hop) / HopFrames) - sink);
+        // The picture stands upright, turned to the camera, and leans with the boat: seen from ahead the other way, from the side not at all
+        float lean = s.Diving || s.SpinFrames > 0 ? 0 : Mathf.DegToRad(-s.Lean * away);
+        _sprite.Basis = new Basis(Vector3.Up, Mathf.Atan2(-seen.X, -seen.Z)) * new Basis(Vector3.Back, lean) * Basis.FromScale(new Vector3(1, Upright(_sprite), 1));
         _wake.Emitting = s.Visible && !s.Diving && s.SpinFrames == 0 && !s.IsStill;
         _wake.Position = ship - forward * 2 + Vector3.Up * 0.6f;
         _wake.LookAt(_wake.Position - forward, Vector3.Up);
@@ -155,15 +203,21 @@ internal sealed class RiderLook
         }
         _trail.Position = ship - forward * 8 + Vector3.Up * 4;
         _trail.LookAt(_trail.Position - forward, Vector3.Up);
-        _trail.Emitting = s.Visible && s.Turbo && s.BoostFrames > 0;
-        _sprite.Modulate = s.Modulate ?? (_trail.Emitting && frame / 3 % 2 == 0 ? new Color(0.7f, 0.95f, 1f) : Colors.White);
+        bool isTurbo = s.Turbo && s.BoostFrames > 0;
+        _trail.Emitting = s.Visible && isTurbo;
+        _sparks.Position = ship - forward * 5 + Vector3.Up * 1.5f;
+        _sparks.LookAt(_sparks.Position + forward, Vector3.Up);
+        _sparks.Emitting = s.Visible && s.DriftCharge > 0;
+        // Those already in the air keep their colour as the drift ends
+        if (s.DriftCharge > 0) _sparks.Color = s.DriftCharge == 2 ? FullyCharged : Charged;
+        _sprite.Modulate = s.Modulate ?? (isTurbo && frame / 3 % 2 == 0 ? new Color(0.7f, 0.95f, 1f) : Colors.White);
 
         // A hit: a splash round the racer, bigger with each stacked hit; a spin-out's is biggest, with a ring of spray
         // round the racer while it turns
         _splash.Position = ship + Vector3.Up;
-        if (s.HitNow)
+        if (s.HitNow || s.Bumped)
         {
-            int size = s.SpinFrames > 0 ? 3 : Math.Max(1, s.Hits);
+            int size = s.Bumped ? 3 : s.SpinFrames > 0 ? 3 : Math.Max(1, s.Hits);
             _splash.Amount = 16 + 16 * size;
             _splash.InitialVelocityMin = 10 + 6 * size;
             _splash.InitialVelocityMax = 20 + 12 * size;
@@ -197,7 +251,7 @@ internal sealed class RiderLook
     public void Hide()
     {
         _sprite.Visible = _spray.Visible = false;
-        _wake.Emitting = _trail.Emitting = _bubbles.Emitting = false;
+        _wake.Emitting = _trail.Emitting = _bubbles.Emitting = _sparks.Emitting = false;
     }
 
     /// <summary>Jumps the effects to where the racer is now (a restart).</summary>
@@ -282,6 +336,17 @@ internal sealed class RiderLook
         p.Flatness = 1;
         p.InitialVelocityMin = 25;
         return p;
+    }
+
+    // A drift's sparks, thrown up on both sides of the boat in the colour of its charge
+    private static CpuParticles3D Sparks()
+    {
+        var sparks = Flecks(new SphereMesh { Radius = 1.7f, Height = 3.4f, RadialSegments = 6, Rings = 3 }, 1);
+        (sparks.Amount, sparks.Lifetime, sparks.Emitting) = (46, 0.35, false);
+        (sparks.EmissionShape, sparks.EmissionBoxExtents) = (CpuParticles3D.EmissionShapeEnum.Box, new Vector3(9, 0.5f, 2));
+        (sparks.Direction, sparks.Spread) = (new Vector3(0, 0.8f, 1), 35);
+        (sparks.InitialVelocityMin, sparks.InitialVelocityMax, sparks.Gravity) = (30, 70, Vector3.Down * 120);
+        return sparks;
     }
 
     private static CpuParticles3D Trail()

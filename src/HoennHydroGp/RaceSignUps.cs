@@ -308,8 +308,8 @@ internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
         }
     }
 
-    // "Leave the RACE?" with YES and NO, as the game asks: up and down move between them, A answers, and B means NO. The view only
-    // draws it, and the boat drifts on meanwhile
+    // "Leave the RACE?" with YES and NO, as the game asks: up and down move between them, the engine's button answers, and the brake's
+    // means NO. The view only draws it, and the boat drifts on meanwhile
     private static void Ask(Player me, ViewControls controls)
     {
         bool isTilted = Math.Abs(controls.LeftStick.Y) > 0.5f, moved = isTilted && !me.IsTilted;
@@ -318,7 +318,7 @@ internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
         {
             me.Leaving = controls.Presses(ViewButtons.Start) > 0 ? LeaveQuestion.Yes : LeaveQuestion.None;
         }
-        else if (controls.Presses(ViewButtons.Right | ViewButtons.Start) > 0)
+        else if (controls.Presses(ViewButtons.Left | ViewButtons.Start) > 0)
         {
             me.Leaving = LeaveQuestion.None;
         }

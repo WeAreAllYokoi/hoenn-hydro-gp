@@ -17,7 +17,7 @@ internal sealed record RaceItemSettings
     public int ComeBackFrames { get; init; } = 4 * 60;
 
     public ItemRules Rules { get; init; } = new(DivesHeld: 2, BallsHeld: 3, DiveFrames: 60, DiveDrag: 253, ThrowRange: 160,
-        BallSpeed: 3.5f, BallLifeFrames: 4 * 60);
+        BallSpeed: 5, BallLifeFrames: 4 * 60);
 }
 
 /// <summary>The race's racers' items: what floats in the rings, what each racer holds, and the balls in the air.</summary>
@@ -56,6 +56,9 @@ internal sealed class RaceItems
 
     /// <summary>Things that happened this frame, for the log and the view.</summary>
     public List<string> Events { get; } = [];
+
+    /// <summary>The racers who threw a ball this frame.</summary>
+    public HashSet<int> ThrewNow { get; } = [];
 
     /// <summary>The racers a ball hit this frame.</summary>
     public HashSet<int> HitNow { get; } = [];
@@ -113,6 +116,7 @@ internal sealed class RaceItems
     {
         Events.Clear();
         HitNow.Clear();
+        ThrewNow.Clear();
         foreach (var r in _riders)
         {
             ushort k = keys[r.Id];
@@ -120,7 +124,7 @@ internal sealed class RaceItems
             _held[r.Id] = k;
             // Spinning out, a racer can't throw or dive
             if (r.Boat.SpinFrames == 0 && (pressed & KeyDive) != 0) _items.Dive(r);
-            if (r.Boat.SpinFrames == 0 && (pressed & KeyThrow) != 0) _items.Throw(r, _riders, straight: true);
+            if (r.Boat.SpinFrames == 0 && (pressed & KeyThrow) != 0 && _items.Throw(r, _riders, straight: true)) ThrewNow.Add(r.Id);
             _items.Tick(r);
             if (_took[r.Id] is { } took && r.At is var (x, y) && (x - took.X) * (x - took.X) + (y - took.Y) * (y - took.Y) > Through * Through)
             {
