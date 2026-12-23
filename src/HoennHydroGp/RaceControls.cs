@@ -33,7 +33,7 @@ internal static class RaceControls
     }
 
     // Eighths of a full turn. The first half of the stick's way does a quarter of it, for small corrections
-    private static int Steer(float tilt)
+    public static int Steer(float tilt)
     {
         float part = Math.Clamp((Math.Abs(tilt) - Tilted) / (FullyTilted - Tilted), 0, 1);
         return Math.Sign(tilt) * (int)MathF.Ceiling(part * part * BoatRace.FullSteer);

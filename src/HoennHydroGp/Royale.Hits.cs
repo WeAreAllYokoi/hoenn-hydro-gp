@@ -6,17 +6,18 @@ namespace EmeraldExpansion.Mods.WaterRace;
 internal sealed partial class Royale
 {
     // Two riders touching are pushed apart; each takes the other's speed along the line between them, so the faster one
-    // pushes the slower one away. A rider ramming pushes much harder and does damage at once. Divers pass under everyone.
+    // pushes the slower one away, and harder still by BumpPush. A rider ramming pushes much harder and does damage at once.
+    // Divers pass under everyone, and riders in the air over.
     private void Bumps()
     {
         for (int i = 0; i < _riders.Count; i++)
         {
             var a = _riders[i];
-            if (a.IsOut || a.IsDiving) continue;
+            if (a.IsOut || a.IsOutOfReach) continue;
             for (int j = i + 1; j < _riders.Count; j++)
             {
                 var b = _riders[j];
-                if (b.IsOut || b.IsDiving) continue;
+                if (b.IsOut || b.IsOutOfReach) continue;
                 var (ax, ay) = a.At;
                 var (bx, by) = b.At;
                 float dx = bx - ax, dy = by - ay, d = MathF.Sqrt(dx * dx + dy * dy);
@@ -31,19 +32,21 @@ internal sealed partial class Royale
                 float vb = (b.Boat.Velocity.X * nx + b.Boat.Velocity.Z * ny) / 256f;
                 if (va - vb > 0)
                 {
-                    Nudge(a, nx * (vb - va), ny * (vb - va));
-                    Nudge(b, nx * (va - vb), ny * (va - vb));
+                    // The one going faster along it gives; the other is pushed the harder
+                    float closing = va - vb, toA = -vb > va ? Settings.BumpPush : 1, toB = va > -vb ? Settings.BumpPush : 1;
+                    Nudge(a, -nx * closing * toA, -ny * closing * toA);
+                    Nudge(b, nx * closing * toB, ny * closing * toB);
                 }
                 // Read before Rammed, which ends the ram
                 bool ram = a.IsRamming || b.IsRamming;
                 if (a.IsRamming) Rammed(a, b, nx, ny);
                 if (b.IsRamming) Rammed(b, a, -nx, -ny);
                 // A hard bump that isn't a ram counts as a hit, for an elimination, as a ram does: on the rider pushed, by
-                // the one doing more of the closing (a moves towards b at va, b towards a at -vb)
+                // the one doing more of the closing (a moves towards b at va, b towards a at -vb), or on both when they do the same
                 if (va - vb > 0.3f && !ram)
                 {
                     if (va >= -vb) Hit(b, a.Id, 0);
-                    else Hit(a, b.Id, 0);
+                    if (-vb >= va) Hit(a, b.Id, 0);
                 }
             }
         }
@@ -83,7 +86,7 @@ internal sealed partial class Royale
 
     // A thrown Electrode flies straight on until its flight ends or it reaches land, then floats where it stopped. The first
     // other rider it hits, or who runs into it, is slowed, shocked and bounced off, and it's used up. It never hits its
-    // thrower. A diver passes under it.
+    // thrower. A diver passes under it, and a rider in the air over.
     private void HitElectrodes()
     {
         foreach (var e in _electrodes)
@@ -98,7 +101,7 @@ internal sealed partial class Royale
             }
             foreach (var r in _riders)
             {
-                if (r.IsOut || r.IsDiving || r.Id == e.Thrower) continue;
+                if (r.IsOut || r.IsOutOfReach || r.Id == e.Thrower) continue;
                 var (x, y) = r.At;
                 float dx = x - e.X, dy = y - e.Y, d = MathF.Sqrt(dx * dx + dy * dy);
                 if (d >= ElectrodeReach) continue;
@@ -162,21 +165,8 @@ internal sealed partial class Royale
         {
             double a = _random.NextDouble() * Math.PI * 2, d = Math.Sqrt(_random.NextDouble()) * c.Radius * within;
             float x = c.X + (float)(Math.Cos(a) * d), y = c.Y + (float)(Math.Sin(a) * d);
-            if (Open((int)x, (int)y, clear * 8)) return (x, y);
+            if (IsFree(x, y, clear * 8)) return (x, y);
         }
         return (c.X, c.Y);
-    }
-
-    // The next circle: wholly inside this one, its middle on open water when possible
-    private (float X, float Y, float Radius) NextInside((float X, float Y, float Radius) c, float radius)
-    {
-        float room = Math.Max(0, c.Radius - radius);
-        for (int tries = 0; tries < 500; tries++)
-        {
-            double a = _random.NextDouble() * Math.PI * 2, d = Math.Sqrt(_random.NextDouble()) * room;
-            float x = c.X + (float)(Math.Cos(a) * d), y = c.Y + (float)(Math.Sin(a) * d);
-            if (!_isWall((int)x, (int)y)) return (x, y, radius);
-        }
-        return (c.X, c.Y, radius);
     }
 }

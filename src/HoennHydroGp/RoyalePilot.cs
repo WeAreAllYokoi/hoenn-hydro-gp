@@ -3,7 +3,8 @@
 namespace EmeraldExpansion.Mods.WaterRace;
 
 /// <summary>
-/// A stand-in rider for tests: heads for a spot in the circle (a new one now and then), rams a rider close ahead, throws
+/// A stand-in rider for tests: roams the circle, follows it by water and over the ramps when it gets near the edge, rams a
+/// rider close ahead, throws
 /// when it can, and dives when a ball is about to reach it.
 /// </summary>
 internal sealed class RoyalePilot
@@ -13,6 +14,7 @@ internal sealed class RoyalePilot
     public RoyalePilot(int seed) => _random = new Random(seed);
     private (float X, float Y) _goal;
     private int _goalFrames, _stuck;
+    private bool _follows;
     private (float X, float Y) _last;
 
     private static float Distance(RoyaleRider a, RoyaleRider b)
@@ -26,7 +28,7 @@ internal sealed class RoyalePilot
     {
         if (me.IsOut) return 0;
         var (x, y) = me.At;
-        var c = round.FramesToMove == 0 || round.Stage > 0 ? round.NextCircle : round.Circle;
+        var c = round.Circle;
         if (--_goalFrames <= 0 || (x - _goal.X) * (x - _goal.X) + (y - _goal.Y) * (y - _goal.Y) < 400 || round.IsOutside(me))
         {
             double a = _random.NextDouble() * Math.PI * 2, d = Math.Sqrt(_random.NextDouble()) * Math.Max(8, c.Radius * 0.7f);
@@ -45,8 +47,19 @@ internal sealed class RoyalePilot
             _stuck--;
             return (ushort)(keys | BoatRace.KeyRight);
         }
+        // Near the edge the circle is leaving, or cut off from it by land, the way to where it is going
+        float off = MathF.Sqrt((x - c.X) * (x - c.X) + (y - c.Y) * (y - c.Y));
+        _follows = off > c.Radius * (_follows ? 0.45f : 0.7f);
+        var heading = _goal;
+        if (_follows && round.Routes.From(x, y, round.Ramps) is var (wx, wy, ramp))
+        {
+            heading = (wx, wy);
+            // Waits for a ramp that is down
+            if (ramp >= 0 && round.SunkFrames(ramp) > 20 && (wx - x) * (wx - x) + (wy - y) * (wy - y) < 70 * 70) keys = 0;
+        }
+
         var (fx, fy) = Royale.Forward(me.Boat);
-        float gx = _goal.X - x, gy = _goal.Y - y;
+        float gx = heading.X - x, gy = heading.Y - y;
         float cross = fx * gy - fy * gx;
         if (cross > 0.15f * MathF.Sqrt(gx * gx + gy * gy)) keys |= BoatRace.KeyRight;
         else if (cross < -0.15f * MathF.Sqrt(gx * gx + gy * gy)) keys |= BoatRace.KeyLeft;
