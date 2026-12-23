@@ -1,6 +1,6 @@
 // The battle royale's HUD in the viewer test, in the race HUD's style: no windows, straight over the picture, on the GBA's
 // 240x160 grid enlarged to the window, in Emerald's own font. Health top left, the map top right with the circle now and the
-// next one, the time until the circle moves under the map, riders left bottom left with the boosts held over them as the
+// one it is drifting to, the time until it gets there under the map, riders left bottom left with the boosts held over them as the
 // race shows them and Electrode held over those, Poké Balls and dives held bottom right. Before the round starts, the
 // countdown (3, 2, 1, then GO!) in white, four times the letters' size, at the top in the middle.
 // Out of the round: the place, and B to leave.
@@ -21,6 +21,10 @@ public partial class RoyaleHud : Control
     private int _shotFrames;
     private Rect2 _area;
 
+    // The map's picture of the whole area, and the part of it shown: 64 by 48 of its pixels, MapScale course units each
+    private const float MapScale = 40;
+    private Vector2 _corner;
+
     // What to show, set each frame
     private float _health;
     private string _timer = "", _left = "", _countdown = "";
@@ -31,7 +35,7 @@ public partial class RoyaleHud : Control
     private readonly List<Vector2> _others = [];
 
     /// <summary>
-    /// Loads the font and the ball picture from <paramref name="pictures"/> and takes the map's picture of
+    /// Loads the font and the ball picture from <paramref name="pictures"/> and takes the map's picture of all of
     /// <paramref name="area"/> (course units, x and z), seen from straight above.
     /// </summary>
     public void Load(string pictures, Rect2 area)
@@ -48,7 +52,8 @@ public partial class RoyaleHud : Control
         TextureFilter = TextureFilterEnum.Nearest;
         Size = new Vector2(240, 160);
         _area = area;
-        _shot = new SubViewport { Size = new Vector2I(512, 384), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        var pixels = new Vector2I((int)(area.Size.X / MapScale), (int)(area.Size.Y / MapScale));
+        _shot = new SubViewport { Size = pixels * 6, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         var env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Color.Color8(150, 200, 245),
@@ -68,19 +73,26 @@ public partial class RoyaleHud : Control
     /// <summary>Called each frame with the round as the player sees it.</summary>
     internal void Show(RoyaleHudState state)
     {
-        var (health, framesToMove, left, riders, dives, balls, electrodes, boosts, place, you, others, circle, next, countdown) = state;
+        var (health, framesToTurn, left, riders, dives, balls, electrodes, boosts, place, you, others, circle, next, countdown) = state;
         _countdown = countdown;
         _health = Mathf.Clamp(health, 0, 1);
-        int seconds = (framesToMove + 59) / 60;
-        _timer = framesToMove > 0 ? $"{seconds / 60}:{seconds % 60:00}" : "";
+        int seconds = (framesToTurn + 59) / 60;
+        _timer = framesToTurn > 0 ? $"{seconds / 60}:{seconds % 60:00}" : "";
         _out = place > 0;
         _left = _out ? $"{place}{Suffix(place)}/{riders}" : $"{left}/{riders}";
         (_dives, _balls, _electrodes, _boosts) = (dives, balls, electrodes, boosts);
+        // Between the circle and where it is going, as far as the whole circle stays on, in whole pixels so the picture stays still
+        var whole = (_area.Size / MapScale).Floor();
+        var middle = ((circle.At + next.At) / 2 - _area.Position) / MapScale;
+        var at = (circle.At - _area.Position) / MapScale;
+        var reach = Vector2.One * (circle.Radius / MapScale + 1);
+        var view = new Vector2(64, 48);
+        _corner = (middle - view / 2).Clamp(at + reach - view, at - reach).Round().Clamp(Vector2.Zero, whole - view);
         _you = ToMap(you);
         _others.Clear();
         foreach (var o in others) _others.Add(ToMap(o));
-        _circle = (ToMap(circle.At), circle.Radius / _area.Size.X * 64);
-        _next = (ToMap(next.At), next.Radius / _area.Size.X * 64);
+        _circle = (ToMap(circle.At), circle.Radius / MapScale);
+        _next = (ToMap(next.At), next.Radius / MapScale);
         var win = GetViewport().GetVisibleRect().Size;
         float k = Mathf.Max(1, Mathf.Floor(Mathf.Min(win.X / 240, win.Y / 160)));
         Scale = new Vector2(k, k);
@@ -88,7 +100,7 @@ public partial class RoyaleHud : Control
         if (_shot != null && ++_shotFrames == 30)
         {
             var img = _shot.GetTexture().GetImage();
-            img.Resize(64, 48, Image.Interpolation.Lanczos);
+            img.Resize((int)whole.X, (int)whole.Y, Image.Interpolation.Lanczos);
             _map = ImageTexture.CreateFromImage(img);
             _shot.QueueFree();
             _shot = null;
@@ -101,7 +113,7 @@ public partial class RoyaleHud : Control
 
     private Vector2 _grid = new(240, 160);
 
-    private Vector2 ToMap(Vector2 p) => new((p.X - _area.Position.X) / _area.Size.X * 64, (p.Y - _area.Position.Y) / _area.Size.Y * 48);
+    private Vector2 ToMap(Vector2 p) => (p - _area.Position) / MapScale - _corner;
 
     private int Width(string s) => s.Sum(c => _glyphs.TryGetValue(c, out var g) ? g.Width : 0);
 
@@ -128,7 +140,7 @@ public partial class RoyaleHud : Control
         // The map in a dark grey frame, 2 pixels from the top right corner, with the circles
         DrawRect(new Rect2(right - 68, 2, 66, 50), Ink);
         var at = new Vector2(right - 67, 3);
-        if (_map != null) DrawTextureRect(_map, new Rect2(at, new Vector2(64, 48)), false);
+        if (_map != null) DrawTextureRectRegion(_map, new Rect2(at, new Vector2(64, 48)), new Rect2(_corner, new Vector2(64, 48)));
         var clip = new Rect2(at, new Vector2(64, 48));
         Dotted(at + _next.At, _next.Radius, clip);
         Ring(at + _circle.At, _circle.Radius, clip);
@@ -142,7 +154,7 @@ public partial class RoyaleHud : Control
             var d = (at + _you).Clamp(at + Vector2.One, at + new Vector2(62, 46));
             DrawRect(new Rect2(Mathf.Floor(d.X) - 1, Mathf.Floor(d.Y) - 1, 3, 3), You);
         }
-        // The time until the circle moves, under the map
+        // The time until the circle gets where it is going, under the map
         if (_timer != "") Text(right - 35 - Width(_timer) / 2, 52, _timer, Colors.White);
         // The countdown, at the top in the middle
         if (_countdown != "")
@@ -192,9 +204,9 @@ public partial class RoyaleHud : Control
 }
 
 /// <summary>
-/// What the HUD shows: health (0 to 1), frames until the circle moves, riders left of those at the start, what the player
+/// What the HUD shows: health (0 to 1), frames until the circle gets where it is going, riders left of those at the start, what the player
 /// holds, their place once out (0 while in), and the player, the other riders and the circles in course units (x, z).
 /// </summary>
-internal readonly record struct RoyaleHudState(float Health, int FramesToMove, int Left, int Riders, int Dives, int Balls,
+internal readonly record struct RoyaleHudState(float Health, int FramesToTurn, int Left, int Riders, int Dives, int Balls,
     int Electrodes, int Boosts, int Place, Vector2 You, IEnumerable<Vector2> Others, (Vector2 At, float Radius) Circle,
     (Vector2 At, float Radius) Next, string Countdown);

@@ -1,5 +1,6 @@
 // The battle royale test's 3D pieces: Electrode's picture and pickup, Electrode floating as a trap, a ram's
 // spray and the circle's edge. The riders are drawn as the race draws its racers (Riders.cs).
+using EmeraldExpansion.Mods.WaterRace;
 using EmeraldExpansion.Mods.WaterRace.View;
 using Godot;
 
@@ -106,6 +107,39 @@ internal static class RoyaleModels
         root.AddChild(PickupModels.Foam(Vector3.Zero, 8));
         return root;
     }
+
+    // A ramp: the Watercraft Kit's wide one from the file, sized to the ramp it stands for. The kit's rises towards +z from a foot at -1.41,
+    // and is 5.14 wide and 2.81 long. Its planks go from about 0.24 to 1.14 high, and a height of 1.03 is drawn as Ramp.Rise
+    internal static Node3D RampModel(string file)
+    {
+        const float u = RaceCourse.UnitsPerPixel;
+        var kit = new GltfDocument();
+        var state = new GltfState();
+        if (kit.AppendFromFile(file, state) != Error.Ok || kit.GenerateScene(state) is not Node3D model)
+            throw new System.IO.FileNotFoundException("No ramp model.", file);
+        var size = new Vector3(Ramp.HalfWidth * 2 * u / 5.14f, Ramp.Rise * u / 1.03f, Ramp.Run * u / 2.81f);
+        (model.Scale, model.RotationDegrees, model.Position) = (size, new Vector3(0, 180, 0), new Vector3(0, 0, -1.41f * size.Z));
+        var root = new Node3D { Name = "Ramp" };
+        root.AddChild(model);
+        return root;
+    }
+
+    // How far a ramp goes down to be out of sight, in course units
+    internal const float RampDepth = 34;
+
+    // A rider's shadow on the water while they're in the air
+    internal static MeshInstance3D Shadow() => new()
+    {
+        Name = "Shadow", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false,
+        Mesh = new CylinderMesh
+        {
+            TopRadius = 11, BottomRadius = 11, Height = 0.1f, RadialSegments = 16,
+            Material = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0.05f, 0.08f, 0.25f, 0.45f),
+            },
+        },
+    };
 
     // The circle's edge: a see-through pink curtain standing on the water, an open cylinder scaled to the circle each frame
     internal static MeshInstance3D Edge()

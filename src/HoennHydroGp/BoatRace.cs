@@ -185,6 +185,13 @@ internal sealed class BoatRace
     /// <summary>Gives the racer a boost, if they hold fewer than <see cref="MaxBoosts"/>.</summary>
     public void AddBoost() => Boosts = Math.Min(Boosts + 1, MaxBoosts);
 
+    /// <summary>Starts a small boost that uses none of those held, as a landing off a ramp does. A turbo that is running goes on.</summary>
+    public void BoostFree()
+    {
+        if (Turbo && BoostFrames > 0) return;
+        (BoostFrames, Turbo, Fired) = (BoostLength, false, true);
+    }
+
     // Hits (not in the original), for the race's Poké Balls. A hit slows the boat for SlowLength frames. Hits less than
     // StackWindow frames apart stack, each slowing harder: the boat keeps 256 - StackDrag x hits of every 256 of its speed
     // each frame (248, then 240). The third stacked hit spins it out: it stops where it is for SpinLength frames, then
@@ -476,8 +483,8 @@ internal sealed class BoatRace
     /// <summary>Where the boat is on the course, in pixels.</summary>
     public (int X, int Y) Position => (Ship.X >> 8, Ship.Z >> 8);
 
-    // Speed kept off a wall, out of 256. The original kept half
-    private const int Bounce = 168;
+    /// <summary>Speed kept off a wall, out of 256. The original kept half.</summary>
+    public const int Bounce = 168;
 
     // check_for_collisions: on a wall, the boat goes back the way it came and bounces off
     private void CheckForCollisions()

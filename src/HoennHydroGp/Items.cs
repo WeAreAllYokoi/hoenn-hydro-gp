@@ -36,6 +36,12 @@ internal class ItemRider(int id, BoatRace boat)
 
     public bool IsDiving => DivingFrames > 0;
 
+    /// <summary>The jump they are in, off a ramp (Ramps.cs), or null on the water.</summary>
+    public Jump? Jump;
+
+    /// <summary>Under the water or in the air: nothing on the water reaches them, nor they it.</summary>
+    public bool IsOutOfReach => IsDiving || Jump is not null;
+
     /// <summary>Where the boat is, in pixels.</summary>
     public (float X, float Y) At => (Boat.Ship.X / 256f, Boat.Ship.Z / 256f);
 
@@ -87,10 +93,10 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
         _balls.Clear();
     }
 
-    /// <summary>Puts the rider under for <see cref="ItemRules.DiveFrames"/> if they hold a dive and aren't under already.</summary>
+    /// <summary>Puts the rider under for <see cref="ItemRules.DiveFrames"/> if they hold a dive and are on the water.</summary>
     public bool Dive(T r)
     {
-        if (r.Dives == 0 || r.IsDiving) return false;
+        if (r.Dives == 0 || r.IsOutOfReach) return false;
         r.Dives--;
         r.DivingFrames = Rules.DiveFrames;
         events.Add($"rider {r.Id} dives");
@@ -98,12 +104,12 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
     }
 
     /// <summary>
-    /// Throws a Poké Ball if the rider holds one and isn't under: at <see cref="TargetFor"/>'s rider, or, with no one to
+    /// Throws a Poké Ball if the rider holds one and is on the water: at <see cref="TargetFor"/>'s rider, or, with no one to
     /// throw at, straight ahead when <paramref name="straight"/> (otherwise nothing is thrown).
     /// </summary>
     public bool Throw(T r, IReadOnlyList<T> riders, bool straight)
     {
-        if (r.Balls == 0 || r.IsDiving) return false;
+        if (r.Balls == 0 || r.IsOutOfReach) return false;
         var target = TargetFor(r, riders);
         var (x, y) = r.At;
         if (target is not null)
@@ -127,7 +133,7 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
 
     /// <summary>
     /// The rider a throw would go to: the nearest other rider in range, in front of the thrower (within 60 degrees of its
-    /// heading), in clear view with no land between, and not under the water; none if there's nobody.
+    /// heading), in clear view with no land between, and neither under the water nor in the air; none if there's nobody.
     /// </summary>
     public T? TargetFor(T r, IReadOnlyList<T> riders)
     {
@@ -137,7 +143,7 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
         float bestDistance = Rules.ThrowRange;
         foreach (var o in riders)
         {
-            if (o == r || o.IsOut || o.IsDiving) continue;
+            if (o == r || o.IsOut || o.IsOutOfReach) continue;
             var (ox, oy) = o.At;
             float dx = ox - x, dy = oy - y, d = MathF.Sqrt(dx * dx + dy * dy);
             if (d >= bestDistance || d < 1 || (dx * fx + dy * fy) / d < 0.5f || !InView(x, y, ox, oy)) continue;
@@ -171,7 +177,7 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
     /// Riders take the pickups they drive through, if they have room: dives and Poké Balls up to the rules' limits, boosts up
     /// to BoatRace's. <paramref name="other"/> takes any other kind (the battle royale's Electrode) and says whether it did.
     /// <paramref name="may"/> says whether a rider may take one now.
-    /// A rider under the water passes beneath. Returns what was taken, by whom.
+    /// A rider under the water passes beneath, and one in the air over. Returns what was taken, by whom.
     /// </summary>
     public List<(T Rider, Pickup Pickup)> PickUp(IReadOnlyList<T> riders, Func<T, Pickup, bool>? other = null, Func<T, Pickup, bool>? may = null)
     {
@@ -181,7 +187,7 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
             if (p.Taken) continue;
             foreach (var r in riders)
             {
-                if (r.IsOut || r.IsDiving) continue;
+                if (r.IsOut || r.IsOutOfReach) continue;
                 var (x, y) = r.At;
                 if ((x - p.X) * (x - p.X) + (y - p.Y) * (y - p.Y) >= PickupReach * PickupReach) continue;
                 if (may?.Invoke(r, p) == false) continue;
@@ -238,8 +244,8 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
 
     /// <summary>
     /// Moves the balls in the air. A homing ball steers to its target and, reaching them, hits, or misses and drops into the
-    /// water if they're under. A ball thrown straight flies on and hits the first rider it reaches other than its thrower,
-    /// passing over anyone under. A ball drops when it reaches land, its target is out, or its flight ends.
+    /// water if they're under or in the air. A ball thrown straight flies on and hits the first rider it reaches other than its thrower,
+    /// passing anyone under or in the air. A ball drops when it reaches land, its target is out, or its flight ends.
     /// <paramref name="hit"/> gets the rider reached, the ball, and the ball's direction as a unit vector, and says
     /// whether it was a hit (a mode may have riders who can't be hit just then); the ball is used up either way.
     /// </summary>
@@ -270,9 +276,9 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
             if (d < BallReach)
             {
                 b.Done = true;
-                if (t.IsDiving)
+                if (t.IsOutOfReach)
                 {
-                    events.Add($"rider {b.Thrower}'s Poké Ball misses rider {t.Id}, who's diving");
+                    events.Add($"rider {b.Thrower}'s Poké Ball misses rider {t.Id}, who's {(t.IsDiving ? "diving" : "in the air")}");
                     continue;
                 }
                 if (hit(t, b, dx / Math.Max(d, 0.01f), dy / Math.Max(d, 0.01f)))
@@ -297,7 +303,7 @@ internal sealed class Items<T>(Func<int, int, bool> isWall, ItemRules rules, Lis
         }
         foreach (var r in riders)
         {
-            if (r.Id == b.Thrower || r.IsOut || r.IsDiving) continue;
+            if (r.Id == b.Thrower || r.IsOut || r.IsOutOfReach) continue;
             var (x, y) = r.At;
             if ((x - b.X) * (x - b.X) + (y - b.Y) * (y - b.Y) >= BallReach * BallReach) continue;
             b.Done = true;

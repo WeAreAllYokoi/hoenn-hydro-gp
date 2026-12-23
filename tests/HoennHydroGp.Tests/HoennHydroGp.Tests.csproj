@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The race's own rules, compiled as they are: nothing here needs a game or its ROM. -->
+  <!-- The race's and the battle royale's own rules, compiled as they are: nothing here needs a game or its ROM. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
@@ -10,8 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\src\HoennHydroGp\BoatRace.cs;..\..\src\HoennHydroGp\Items.cs;..\..\src\HoennHydroGp\Race*.cs;..\..\src\HoennHydroGp\SharedRace.cs" Exclude="..\..\src\HoennHydroGp\RaceSignUps.cs;..\..\src\HoennHydroGp\RaceViewSource.cs;..\..\src\HoennHydroGp\RacerPicture.cs" LinkBase="Race" />
+    <Compile Include="..\..\src\HoennHydroGp\BoatRace.cs;..\..\src\HoennHydroGp\Items.cs;..\..\src\HoennHydroGp\Ramps.cs;..\..\src\HoennHydroGp\OpenSea.cs;..\..\src\HoennHydroGp\SeaRoutes.cs;..\..\src\HoennHydroGp\Royale*.cs;..\..\src\HoennHydroGp\Race*.cs;..\..\src\HoennHydroGp\SharedRace.cs" Exclude="..\..\src\HoennHydroGp\RaceSignUps.cs;..\..\src\HoennHydroGp\RaceViewSource.cs;..\..\src\HoennHydroGp\RacerPicture.cs" LinkBase="Race" />
     <EmbeddedResource Include="..\..\src\CourseBuilder\rings.json" LogicalName="rings.json" />
+    <EmbeddedResource Include="..\..\src\CourseBuilder\ramps.json" LogicalName="ramps.json" />
+    <EmbeddedResource Include="..\..\src\CourseBuilder\course-maps.json" LogicalName="course-maps.json" />
     <PackageReference Include="ADMG101.ModApi" Version="0.1.22" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />

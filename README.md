@@ -147,8 +147,10 @@ write it, run the game with the mod and `WATER_RACE_TEST` set and press L in the
 
 ## Battle royale test drive
 
-The battle royale is the mod's second mode, on the same course: riders inside a circle that moves and shrinks over about
-five minutes, losing health outside it, until one is left. It needs pictures the game will read from the player's ROM:
+The battle royale is the mod's second mode, on the same course: riders inside a circle that drifts from one part of
+the sea to another and shrinks over five minutes, losing health outside it, until one is left. Ramps jump the land between:
+a landing gives a boost, and a ramp sinks for five seconds from when it's taken, so that nobody follows. The places of the ramps are in
+`src/CourseBuilder/ramps.json`. It needs pictures the game will read from the player's ROM:
 for the test drive they're made once from a pokeemerald-expansion checkout (Python with Pillow):
 
 ```text
@@ -157,12 +159,13 @@ ROYALE_PICTURES=<pictures folder> COURSE_RACE=royale godot --path viewer -- <out
 ```
 
 A round starts with a countdown, the riders waiting in the middle of the circle facing out. Steering, the engine, the
-brake and the boosts work as in the race. On a controller, by position: the left face button rams, a charge past top
+brake and the boosts work as in the race. On a controller, by position: the bottom face button is the engine, the left one
+brakes, the right one rams, a charge past top
 speed that turns into the nearest rider ahead in clear view, L dives under for a moment (bumps, rams and Electrode pass
 over, no one can aim at the rider, and a Poké Ball that reaches them misses), R throws a Poké Ball at a rider in clear
 view ahead, which homes in, the top face button throws Electrode, which flies a short way and then floats as a trap, and
-the right trigger fires a boost. On the keyboard: C rams, A dives, S throws a Poké Ball, D throws Electrode and Space
-boosts. Every controller Windows lists is read. Dives, Poké Balls, Electrode and boosts float on the sea for a short
+the right trigger fires a boost. On the keyboard: X or Up is the engine, C brakes, Z rams, A dives,
+S throws a Poké Ball, D throws Electrode, and E or Space boosts. Every controller Windows lists is read. Dives, Poké Balls, Electrode and boosts float on the sea for a short
 time, then go, and come back elsewhere inside the circle. Enter or Start starts a new round, and V or Select changes the
 camera.
 
@@ -178,5 +181,5 @@ ends, and `ROYALE_PADLOG` prints the controllers found and each button pressed. 
 
 The race is **Infinite Turbo Boat** by Stephan van den Heuvel and Casey Banner (Global Game Jam 2015). The 3D course comes from the
 Emerald voxel mod by Petya Bouianov. Trees, flowers and grass are from Quaternius's Stylized Nature MegaKit; rocks, bushes,
-mushrooms and logs are from Avramania's Nature & Terrain pack; the boats, ships and rings are from Kenney's Watercraft Kit.
+mushrooms and logs are from Avramania's Nature & Terrain pack; the boats, ships, rings and ramps are from Kenney's Watercraft Kit.
 The setup runs the voxel mod in LÖVE. Licences are in `LICENSE.md`; LÖVE's own is in the mod's package.

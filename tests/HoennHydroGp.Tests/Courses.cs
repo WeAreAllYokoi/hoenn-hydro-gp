@@ -24,11 +24,14 @@ internal static class Courses
         return file;
     }
 
-    private static RaceCourse With(byte[] walls)
+    /// <summary>One of the course's files, such as rings.json.</summary>
+    public static byte[] Read(string name)
     {
-        using var stream = typeof(Courses).Assembly.GetManifestResourceStream("rings.json") ?? throw new InvalidOperationException("No rings.");
-        var rings = new byte[stream.Length];
-        stream.ReadExactly(rings);
-        return new RaceCourse(new CourseWalls(walls), rings);
+        using var stream = typeof(Courses).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"No {name}.");
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
     }
+
+    private static RaceCourse With(byte[] walls) => new(new CourseWalls(walls), Read("rings.json"));
 }

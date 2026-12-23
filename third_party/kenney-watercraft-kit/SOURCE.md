@@ -8,5 +8,6 @@ Licence: CC0 1.0 Universal (`License.txt`). Credit isn't required; it's given he
 
 `glTF/` holds only the models the course uses, unchanged from the pack's `Models/GLB format/` folder: the two ocean
 liners, the two rowboats and the hovercraft (`boat-fan`), stood on the sea by `src/CourseBuilder/love/watercraft.lua`,
-and the gate and finish gate (`gate`, `gate-finish`), the race's rings (`src/CourseBuilder/rings.json`).
+the gate and finish gate (`gate`, `gate-finish`), the race's rings (`src/CourseBuilder/rings.json`), and the wide ramp
+(`ramp-wide`), the battle royale's ramps (`src/CourseBuilder/ramps.json`).
 `glTF/Textures/colormap.png` is the palette every model reads its colours from.

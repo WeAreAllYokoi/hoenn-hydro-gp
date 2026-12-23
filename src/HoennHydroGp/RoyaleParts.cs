@@ -13,22 +13,34 @@ internal sealed record RoyaleSettings
     public int MaxRiders { get; init; } = 50;
     public int MinRiders { get; init; } = 16;
 
-    /// <summary>The circle's stages, 5 minutes in all: each waits, then slides and shrinks to its radius.</summary>
+    /// <summary>
+    /// The circle's stages, 5 minutes in all. It never stops: through each it drifts to another part of the sea, most often over land by a
+    /// ramp, and shrinks to that stage's radius. The last ones keep to one stretch of water.
+    /// </summary>
     public IReadOnlyList<CircleStage> Stages { get; init; } =
     [
-        new(WaitFrames: 45 * 60, MoveFrames: 20 * 60, Radius: 380, DamagePerSecond: 2),
-        new(WaitFrames: 40 * 60, MoveFrames: 20 * 60, Radius: 250, DamagePerSecond: 4),
-        new(WaitFrames: 35 * 60, MoveFrames: 20 * 60, Radius: 150, DamagePerSecond: 6),
-        new(WaitFrames: 30 * 60, MoveFrames: 20 * 60, Radius: 80, DamagePerSecond: 10),
-        new(WaitFrames: 25 * 60, MoveFrames: 20 * 60, Radius: 30, DamagePerSecond: 15),
-        new(WaitFrames: 15 * 60, MoveFrames: 10 * 60, Radius: 0, DamagePerSecond: 25),
+        new(Frames: 50 * 60, Radius: 310, DamagePerSecond: 2, CrossesLand: true),
+        new(Frames: 50 * 60, Radius: 250, DamagePerSecond: 4, CrossesLand: true),
+        new(Frames: 50 * 60, Radius: 190, DamagePerSecond: 6, CrossesLand: true),
+        new(Frames: 50 * 60, Radius: 130, DamagePerSecond: 10, CrossesLand: true),
+        new(Frames: 50 * 60, Radius: 60, DamagePerSecond: 15, CrossesLand: false),
+        new(Frames: 50 * 60, Radius: 0, DamagePerSecond: 25, CrossesLand: false),
     ];
 
     /// <summary>The countdown before a round starts: 3, 2, 1, a second each.</summary>
     public int CountdownFrames { get; init; } = 3 * 60;
 
-    /// <summary>The first circle's radius (70 blocks).</summary>
-    public int StartRadius { get; init; } = 560;
+    /// <summary>The first circle's radius (46 blocks).</summary>
+    public int StartRadius { get; init; } = 370;
+
+    /// <summary>How far the circle drifts in a stage, in pixels: the least past a ramp's landing, the most over land,
+    /// and the most when it keeps to one stretch of water. Where no ramp fits it may go less far.</summary>
+    public int LeastDrift { get; init; } = 350;
+    public int MostDrift { get; init; } = 650;
+    public int LastDrift { get; init; } = 250;
+
+    /// <summary>A ramp sinks for this long once a rider takes it, so that nobody follows them over it.</summary>
+    public int RampSinkFrames { get; init; } = 5 * 60;
 
     public int Health { get; init; } = 100;
     public int RamDamage { get; init; } = 15;
@@ -77,7 +89,10 @@ internal sealed record RoyaleSettings
     public int RamCooldownFrames { get; init; } = 90;
     public float RamSpeed { get; init; } = 3.5f;
     public int RamTurn { get; init; } = 6;
-    public float RamShove { get; init; } = 5f;
+    public float RamShove { get; init; } = 6f;
+
+    /// <summary>How much harder than an even bump a rider is pushed by one going faster, 1 for no harder.</summary>
+    public float BumpPush { get; init; } = 1.5f;
 
     /// <summary>Electrode slows a rider for this long, keeping this much of their speed each frame, out of 256.</summary>
     public int SlowFrames { get; init; } = 90;
@@ -92,7 +107,7 @@ internal sealed record RoyaleSettings
     public ItemRules ItemRules => new(DivesHeld, BallsHeld, DiveFrames, 256, ThrowRange, BallSpeed, BallLifeFrames);
 }
 
-internal readonly record struct CircleStage(int WaitFrames, int MoveFrames, int Radius, int DamagePerSecond);
+internal readonly record struct CircleStage(int Frames, int Radius, int DamagePerSecond, bool CrossesLand);
 
 /// <summary>One rider in a round: the shared items' rider (boat, dives, Poké Balls) with the battle royale's own parts.</summary>
 internal sealed class RoyaleRider(int id, BoatRace boat) : ItemRider(id, boat)

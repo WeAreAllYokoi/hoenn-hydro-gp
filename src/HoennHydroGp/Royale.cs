@@ -1,4 +1,5 @@
-// The battle royale: riders on the race's handling (BoatRace) inside a circle that moves and shrinks. Outside it a rider
+// The battle royale: riders on the race's handling (BoatRace) inside a circle that never stops: it drifts from one part of the
+// sea to another, over land that a ramp jumps, and shrinks. Outside it a rider
 // loses health; at none they're out, and the last rider left wins. Riders bump each other, ram, dive under for a moment,
 // throw Poké Balls that home in on a rider in clear view and throw Electrode, which flies a short way and then floats as a
 // trap, slowing and shocking the first rider it hits or who hits it. A round starts with a countdown, the riders waiting
@@ -8,12 +9,13 @@
 //
 // Everything here is in the race's pixels (8 to a block) on the race's own course, and frames are the game's (60 a second).
 // BoatRace runs each rider's boat unchanged. The round moves boats and changes their velocity, turns a ramming rider towards
-// the rider they're ramming, holds back the brake while a rider dives, and gives boosts through AddBoost.
+// the rider they're ramming, holds back the brake while a rider dives, moves a boat in place of it off a ramp, and gives boosts
+// through AddBoost and BoostFree.
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
 /// <summary>
-/// One round: the circle, the riders and everything on the sea (the hits are in Royale.Hits.cs).
+/// One round: the circle, the riders and everything on the sea (the circle's way is in Royale.Circle.cs, the hits in Royale.Hits.cs).
 /// </summary>
 internal sealed partial class Royale
 {
@@ -25,16 +27,27 @@ internal sealed partial class Royale
 
     private readonly Func<int, int, bool> _isWall;
     private readonly Random _random;
+    private readonly Func<int, int, bool> _isOffCourse;
+    private readonly IReadOnlyList<Ramp> _ramps;
+    private readonly int[] _sunk;
     private readonly List<RoyaleRider> _riders = [];
     private readonly Items<RoyaleRider> _items;
     private readonly List<Pickup> _pickups;
     private readonly List<ThrownElectrode> _electrodes = [];
     private ushort[] _held = [];
 
-    /// <summary>A round on a course: <paramref name="isWall"/> answers whether a pixel of it is a wall, as BoatRace's does.</summary>
-    public Royale(Func<int, int, bool> isWall, RoyaleSettings settings, int seed)
+    /// <summary>
+    /// A round on a course: <paramref name="isWall"/> answers whether a pixel of it is a wall, as BoatRace's does, and
+    /// <paramref name="ramps"/> are its ramps. The circle's middle keeps to where <paramref name="isOffCourse"/> is false, so that it
+    /// stays among the islands and out of the open sea; left out, it is the same as the walls.
+    /// </summary>
+    public Royale(Func<int, int, bool> isWall, RoyaleSettings settings, int seed, IReadOnlyList<Ramp>? ramps = null,
+        Func<int, int, bool>? isOffCourse = null)
     {
         _isWall = isWall;
+        _isOffCourse = isOffCourse ?? isWall;
+        _ramps = ramps ?? [];
+        _sunk = new int[_ramps.Count];
         Settings = settings;
         _random = new Random(seed);
         _items = new Items<RoyaleRider>(isWall, settings.ItemRules, Events);
@@ -47,15 +60,26 @@ internal sealed partial class Royale
     public IReadOnlyList<ThrownElectrode> Electrodes => _electrodes;
     public IReadOnlyList<ThrownBall> Balls => _items.Balls;
 
-    /// <summary>The circle now, and the one it moves to next.</summary>
-    public (float X, float Y, float Radius) Circle { get; private set; }
-    public (float X, float Y, float Radius) NextCircle { get; private set; }
+    public IReadOnlyList<Ramp> Ramps => _ramps;
+
+    // For the stand-ins: the ways to where the circle is going, found once a stage
+    private (int Stage, SeaRoutes Ways)? _routes;
+
+    /// <summary>The ways to where the circle is drifting, over the water and the ramps.</summary>
+    public SeaRoutes Routes
+    {
+        get
+        {
+            if (_routes?.Stage != Stage) _routes = (Stage, new SeaRoutes(_isWall, _ramps, NextCircle.X, NextCircle.Y));
+            return _routes.Value.Ways;
+        }
+    }
+
+    /// <summary>Frames until a ramp comes up again, or 0 while it is up.</summary>
+    public int SunkFrames(int ramp) => _sunk[ramp];
 
     public int Frame { get; private set; }
     public int Stage { get; private set; }
-
-    /// <summary>Frames until the circle next starts to move (0 while it moves).</summary>
-    public int FramesToMove { get; private set; }
 
     /// <summary>Frames of the countdown still to run; nothing moves until it reaches 0.</summary>
     public int Countdown { get; private set; }
@@ -75,25 +99,30 @@ internal sealed partial class Royale
         _riders.Clear();
         _items.Clear();
         _electrodes.Clear();
+        Array.Clear(_sunk);
+        _routes = null;
+        _area = area;
         (Frame, Stage, _moved, Countdown) = (0, 0, 0, Settings.CountdownFrames);
-        // The middle: open water with room for every rider's starting place, when one can be found
+        // The middle: open water among the islands with room for every rider's starting place, and a ramp or two to leave by, when one
+        // can be found
         var centre = OpenSpot(area, 24);
-        for (int tries = 0; tries < 300; tries++)
+        for (int tries = 0; tries < 3000; tries++)
         {
             Circle = (centre.X, centre.Y, Settings.StartRadius);
-            if (Enumerable.Range(0, riders).All(i => MiddleSpot(i) is var (x, y) && Open((int)x, (int)y, 10))) break;
+            int near = _ramps.Count(r => Distance(r.X, r.Y, centre.X, centre.Y) < Settings.StartRadius * 0.8f);
+            if (!_isOffCourse((int)centre.X, (int)centre.Y) && near >= Math.Min(2, _ramps.Count)
+                && Enumerable.Range(0, riders).All(i => MiddleSpot(i) is var (x, y) && Open((int)x, (int)y, 10))) break;
             centre = OpenSpot(area, 24);
         }
         Circle = (centre.X, centre.Y, Settings.StartRadius);
-        NextCircle = NextInside(Circle, Settings.Stages[0].Radius);
-        FramesToMove = Settings.Stages[0].WaitFrames;
+        (_from, _last) = (Circle, (Circle.X, Circle.Y));
+        NextCircle = Drift(Circle, Settings.Stages[0]);
         for (int i = 0; i < riders; i++)
         {
-            var at = MiddleSpot(i);
-            if (!Open((int)at.X, (int)at.Y, 8)) at = SpotInCircle(Circle, 0.3f, 1);
+            var at = StartSpot(i, riders);
             var boat = new BoatRace(_isWall);
             int degrees = Degrees(at.X - Circle.X, at.Y - Circle.Y);
-            boat.Reset((int)at.X, (int)at.Y, degrees);
+            boat.Reset(at.X, at.Y, degrees);
             for (int b = 0; b < Settings.StartBoosts; b++) boat.AddBoost();
             _riders.Add(new RoyaleRider(i, boat) { Health = Settings.Health, Dives = Settings.StartDives, Balls = Settings.StartBalls, Electrodes = Settings.StartElectrodes });
         }
@@ -138,16 +167,25 @@ internal sealed partial class Royale
         }
         Frame++;
         MoveCircle();
+        for (int i = 0; i < _sunk.Length; i++) _sunk[i] = Math.Max(0, _sunk[i] - 1);
         foreach (var r in _riders)
         {
             if (r.IsOut) continue;
             ushort k = keys[r.Id];
             ushort pressed = (ushort)(k & ~_held[r.Id]);
             _held[r.Id] = k;
+            if (r.Jump is not null)
+            {
+                Fly(r);
+                continue;
+            }
             Actions(r, pressed);
             if (r.IsRamming) Charge(r);
+            var from = r.Boat.Ship;
             r.Boat.Step(r.IsDiving ? (ushort)(k & (BoatRace.SteerKeys | BoatRace.KeyA)) : k);
+            StopAtLand(r.Boat, from);
             Timers(r);
+            TakeRamp(r);
         }
         Bumps();
         PickUp();
@@ -156,6 +194,54 @@ internal sealed partial class Royale
         MoveBalls();
         Storm();
         Finish();
+    }
+
+    // BoatRace looks for land only where a boat ends up, and a hard shove takes it farther in a frame than a strip of land is
+    // wide. On land between, it stops short and bounces off, as BoatRace does
+    private void StopAtLand(BoatRace boat, Vec from)
+    {
+        float dx = (boat.Ship.X - from.X) / 256f, dy = (boat.Ship.Z - from.Z) / 256f;
+        int steps = (int)(MathF.Sqrt(dx * dx + dy * dy) / 2);
+        if (steps < 2) return;
+        var open = from;
+        for (int i = 1; i < steps; i++)
+        {
+            var at = from + new Vec((boat.Ship.X - from.X) * i / steps, 0, (boat.Ship.Z - from.Z) * i / steps);
+            if (_isWall(at.X >> 8, at.Z >> 8))
+            {
+                boat.PreRotateCamera += open - boat.Ship;
+                boat.Ship = open;
+                boat.Velocity = (-boat.Velocity).Times(BoatRace.Bounce);
+                return;
+            }
+
+            open = at;
+        }
+    }
+
+    // A rider in the air: their waits run on, and nothing they press counts
+    private void Fly(RoyaleRider r)
+    {
+        Timers(r);
+        if (r.Jump?.Step(r.Boat) != false) return;
+        r.Jump = null;
+        // Away from whoever was behind
+        r.Boat.BoostFree();
+        Events.Add($"rider {r.Id} lands");
+    }
+
+    // A diver passes under a ramp. A ram up one ends: there's nobody to hit in the air
+    private void TakeRamp(RoyaleRider r)
+    {
+        if (r.IsDiving || r.Boat.SpinFrames > 0) return;
+        foreach (var (i, ramp) in _ramps.Index())
+        {
+            if (_sunk[i] > 0 || !ramp.Takes(r.Boat)) continue;
+            _sunk[i] = Settings.RampSinkFrames;
+            (r.Jump, r.RammingFrames) = (new Jump(ramp, r.Boat), 0);
+            Events.Add($"rider {r.Id} takes a ramp");
+            return;
+        }
     }
 
     private void Actions(RoyaleRider r, ushort pressed)
@@ -195,7 +281,7 @@ internal sealed partial class Royale
             return;
         }
         var target = r.RamTarget >= 0 ? _riders[r.RamTarget] : null;
-        if (target is { IsOut: false, IsDiving: false })
+        if (target is { IsOut: false, IsOutOfReach: false })
         {
             var (x, y) = r.At;
             var (tx, ty) = target.At;
@@ -217,6 +303,22 @@ internal sealed partial class Royale
         while (i >= first + ring * 6) (first, ring) = (first + ring * 6, ring + 1);
         double a = (i - first) * Math.PI * 2 / (ring * 6) + ring * 0.5;
         return (Circle.X + (float)(Math.Cos(a) * ring * 20), Circle.Y + (float)(Math.Sin(a) * ring * 20));
+    }
+
+    // A rider's place in the rings, or, with a ramp or land too near, a free one by the middle and out of reach of everyone else's. In whole
+    // pixels, as a boat is placed
+    private (int X, int Y) StartSpot(int i, int riders)
+    {
+        var (x, y) = MiddleSpot(i);
+        for (int tries = 0; tries < 200 && !IsFree((int)x, (int)y, 8); tries++)
+        {
+            var (nearX, nearY) = SpotInCircle(Circle, 0.3f, 1);
+            if (IsApart(nearX, nearY)) (x, y) = (nearX, nearY);
+        }
+        return ((int)x, (int)y);
+
+        bool IsApart(float atX, float atY) => Enumerable.Range(0, riders).Select(MiddleSpot).Concat(_riders.Select(r => r.At))
+            .All(other => Distance(atX, atY, other.X, other.Y) >= RiderReach * 1.5f);
     }
 
     // Pickups come and go: one shows for PickupShowFrames, then goes, and one gone (taken or timed out) comes back after
@@ -267,45 +369,9 @@ internal sealed partial class Royale
 
     /// <summary>
     /// The rider a throw would go to: the nearest other rider in range, in front of the thrower (within 60 degrees of its
-    /// heading), in clear view with no land between, and not diving; none if there's nobody.
+    /// heading), in clear view with no land between, and neither diving nor in the air; none if there's nobody.
     /// </summary>
     public RoyaleRider? TargetFor(RoyaleRider r) => _items.TargetFor(r, _riders);
-
-    private void MoveCircle()
-    {
-        if (Stage >= Settings.Stages.Count) return;
-        var stage = Settings.Stages[Stage];
-        if (FramesToMove > 0)
-        {
-            FramesToMove--;
-            return;
-        }
-        if (_moved == 0) _from = Circle;
-        _moved++;
-        float t = Math.Min(1f, (float)_moved / stage.MoveFrames);
-        Circle = (Lerp(_from.X, NextCircle.X, t), Lerp(_from.Y, NextCircle.Y, t), Lerp(_from.Radius, NextCircle.Radius, t));
-        if (_moved < stage.MoveFrames) return;
-        _moved = 0;
-        Stage++;
-        if (Stage < Settings.Stages.Count)
-        {
-            NextCircle = NextInside(Circle, Settings.Stages[Stage].Radius);
-            FramesToMove = Settings.Stages[Stage].WaitFrames;
-        }
-    }
-
-    private (float X, float Y, float Radius) _from;
-    private int _moved;
-
-    /// <summary>Health lost each second outside the circle, now.</summary>
-    public int StormDamage => Settings.Stages[Math.Min(Stage, Settings.Stages.Count - 1)].DamagePerSecond;
-
-    public bool IsOutside(RoyaleRider r)
-    {
-        var (x, y) = r.At;
-        float dx = x - Circle.X, dy = y - Circle.Y;
-        return dx * dx + dy * dy > Circle.Radius * Circle.Radius;
-    }
 
     private void Storm()
     {
