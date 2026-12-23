@@ -9,6 +9,31 @@ Players don't prepare anything. The first time they join a server that runs the 
 build the course on their PC, from their own game, before the game opens. The mod keeps the course and builds it again only for
 another build of the game or another version of the mod.
 
+## What it shows
+
+This is a prototype for romhackers to learn from: a mini-game of your own, run by a game server, with a 3D view made from the
+player's own game. Start with `src/HoennHydroGp/WaterRaceMod.cs`, which is short. From there:
+
+- **Gather players for a round.** `RaceSignUps.cs` adds RACE to the [Start menu](https://github.com/WeAreAllYokoi/eesdk/blob/main/wiki/Start-menu.md)
+  and lets the server call players once enough are waiting.
+- **Run one game for everyone.** `SharedRace.cs` runs the whole race and knows nothing of the server or the running game, so it
+  can be tested alone. `RaceRound.cs` connects it to the server.
+- **Do long work before the game opens.** `CoursePreparation.cs` builds the course while the launcher sets up the server's mods.
+- **Read maps and tilesets out of the game.** `src/CourseBuilder/GameData.cs` gets them through the SDK.
+
+It runs on our numbered builds of Emerald Expansion, build 47 now, and not on a hack you build yourself, which
+[needs its own SDK](https://github.com/WeAreAllYokoi/pokeemerald-expansion#an-sdk-for-your-own-hack).
+ADMG-101 and the packages it builds against aren't public yet, so for now you can read the code but not build or
+run it.
+
+### Not there yet
+
+- Players on a server race, but don't see the race. Only the viewer's test drive shows it.
+- The battle royale runs only in the viewer, against stand-ins.
+
+The mod is [CC BY-NC-SA 3.0](LICENSE.md), as the game it's ported from is: credit its authors, don't use it commercially, and
+share what you build from it under the same licence. The folders in `third_party/` keep their own.
+
 ## What's here
 
 - `src/HoennHydroGp/`: the race mod (the Infinite Turbo Boat port, the race a server runs, its sign-ups, and the setup that
