@@ -27,6 +27,7 @@ The race, its steering and its bounce off walls come from **Infinite Turbo Boat*
   - Racers pass rings in order to a finish at Ever Grande City's waterfall, instead of laps against the clock.
   - The racer is the player's own character on their water ride instead of the boat.
   - Up to 16 racers share a race, which a game server runs, with items to throw and dives.
+  - The water holds the boat sideways, a stick steers as far as it is tilted, and a wall throws the boat back harder.
   - A slow boat turns faster, B brakes or drifts, boosts are earned from the rings, and hits slow the boat or spin it out.
   - The original's L and R camera keys and its engine sounds are left out.
 

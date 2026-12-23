@@ -2,8 +2,9 @@
 // Game Jam 2015, CC BY-NC-SA 3.0). The numbers and their fixed-point math are the original's. What changed: the original's L and R,
 // which moved the camera for testing, are left out, and so are the engine sounds, because the game's own music owns the sound
 // channels they used. So are the Mode 7 picture, since the course is drawn in 3D, and the clock and laps, since the race keeps its
-// own (SharedRace.cs). Added: the turn eases with speed (a stopped boat comes round faster), B brakes, or drifts in a turn, and
-// boosts and the turbo fire on a quick triple tap of the engine, and a Poké Ball's hit slows the boat or spins it out.
+// own (SharedRace.cs). Added: the water holds the boat sideways, steering has strengths, the turn eases with speed (a stopped boat
+// comes round faster), B brakes, or drifts in a turn, and boosts and the turbo fire on a quick triple tap of the engine, a wall
+// throws the boat back harder, and a Poké Ball's hit slows the boat or spins it out.
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
@@ -81,11 +82,18 @@ internal sealed class BoatRace
 
     public BoatRace(Func<int, int, bool> isWall) => _isWall = isWall;
 
+    // How much of its sideways motion the water takes from the boat each frame, out of 256: in a turn, so that at full speed it goes where it
+    // points a quarter of a second after it, and in a drift, which slides
+    private const int Grip = 8, DriftGrip = 2;
+
     private const int ShipSpeed = 8;
 
     // Full speed, 1.5 pixels a frame in 8.8 fixed point (the speed the drag cap holds the boat to)
     private const int FullSpeed = 384;
     private int _turnFine;
+
+    // How far the boat leans in a turn, in degrees
+    private const int MostLean = 15;
 
     // Speed kept each frame while braking alone, out of 256; the most a full-strength drift takes off each frame; and the
     // frames a drift takes to reach full strength
@@ -94,6 +102,29 @@ internal sealed class BoatRace
 
     // Keys, as REG_KEYINPUT has them
     public const ushort KeyA = 1, KeyB = 2, KeyRight = 16, KeyLeft = 32;
+
+    // How hard KeyLeft or KeyRight steers, in eighths, in the top three bits; none of them set is all the way, as a key on a keyboard is
+    private const int SteerShift = 13;
+    public const int FullSteer = 8;
+
+    /// <summary>The keys that steer, <paramref name="eighths"/> hard: to the left when negative.</summary>
+    public static ushort Steer(int eighths) => eighths == 0 ? (ushort)0
+        : (ushort)((eighths < 0 ? KeyLeft : KeyRight) | Math.Min(Math.Abs(eighths), FullSteer) % FullSteer << SteerShift);
+
+    // The other way: eighths, to the left when negative
+    private static int Steering(ushort keys)
+    {
+        int eighths = keys >> SteerShift is > 0 and var part ? part : FullSteer;
+        return ((keys & KeyRight) != 0 ? eighths : 0) - ((keys & KeyLeft) != 0 ? eighths : 0);
+    }
+
+    // Braking in a turn. A stick a little off its middle doesn't make one, or it would keep the brake from stopping the boat
+    private static bool IsDrift(ushort keys) => (keys & KeyB) != 0 && Math.Abs(Steering(keys)) >= LeastDrift;
+
+    private const int LeastDrift = 2;
+
+    /// <summary>All the keys <see cref="Steer"/> uses.</summary>
+    public const ushort SteerKeys = KeyLeft | KeyRight | FullSteer - 1 << SteerShift;
 
     public Vec Camera, PreRotateCamera, Ship, Velocity;
     public int CameraDegrees, AngleOffset;
@@ -265,11 +296,13 @@ internal sealed class BoatRace
         int fine = 512 + Fixed.Cos(speed * 180 / FullSpeed);
         // Braking while steering is a drift. Its strength builds along a cosine over DriftBuild frames, so a drift starts
         // gentle and keeps the boat's speed, and a long one comes round up to twice as fast (and slows a little more)
-        _driftFrames = (keys & KeyB) != 0 && (keys & (KeyLeft | KeyRight)) != 0 ? Math.Min(_driftFrames + 1, DriftBuild) : 0;
+        int steer = Steering(keys);
+        _driftFrames = IsDrift(keys) ? Math.Min(_driftFrames + 1, DriftBuild) : 0;
         _drift = (256 - Fixed.Cos(_driftFrames * 180 / DriftBuild)) / 2;
         fine = fine * (256 + _drift) / 256;
 
-        int wanted = ((keys & KeyRight) != 0 ? fine : 0) - ((keys & KeyLeft) != 0 ? fine : 0);
+        fine = fine * Math.Abs(steer) / FullSteer;
+        int wanted = fine * Math.Sign(steer);
         _turnFine += wanted;
         int turn = _turnFine / 256;
         _turnFine -= turn * 256;
@@ -278,29 +311,19 @@ internal sealed class BoatRace
             _turnFine = 0;
         }
 
-        if ((keys & KeyLeft) != 0)
-        {
-            AngleOffset -= 2;
-        }
-
-        if ((keys & KeyRight) != 0)
-        {
-            AngleOffset += 2;
-        }
+        // The lean comes a degree a frame, and goes three times as fast when the boat turns the other way
+        int lean = MostLean * steer / FullSteer, step = lean * AngleOffset < 0 ? 3 : 1;
+        AngleOffset += Math.Clamp(lean - AngleOffset, -step, step);
 
         CameraDegrees += turn;
 
         CameraDegrees = (CameraDegrees % 360 + 360) % 360;
-
-        AngleOffset += AngleOffset > 0 ? -1 : AngleOffset < 0 ? 1 : 0;
-        AngleOffset = Math.Min(AngleOffset, 15);
 
         if (spinning) (Fired, _lastKeys) = (false, held);
         else Tapped(keys);
         UpdateShip(keys);
         UpdateCamera();
         CheckForCollisions();
-        AngleOffset = Math.Max(AngleOffset, -15);
     }
 
     private void UpdateShip(ushort keys)
@@ -309,7 +332,7 @@ internal sealed class BoatRace
         // The brake (not in the original) is for drifting. In a turn it keeps the engine going and costs almost no speed:
         // the boat comes round twice as fast (Step) while its momentum carries it on the old way, so it slides. Held on a
         // straight it cuts the engine and stops the boat in about a second.
-        bool braking = (keys & KeyB) != 0, drifting = braking && (keys & (KeyLeft | KeyRight)) != 0;
+        bool braking = (keys & KeyB) != 0, drifting = IsDrift(keys);
         EngineOn = (keys & KeyA) != 0 && (!braking || drifting);
         if (EngineOn)
         {
@@ -331,6 +354,7 @@ internal sealed class BoatRace
             cap = Turbo ? cap * 5 : cap * 9 / 4;
         }
 
+        Hold(drifting);
         Velocity = Velocity.Times(254);
         if (Velocity.SquaredLength > cap)
         {
@@ -342,6 +366,25 @@ internal sealed class BoatRace
         Velocity = Velocity with { Y = 0 };
     }
 
+    // The water holds the boat sideways (not in the original): a part of what goes across its heading is taken, and the speed is kept, so
+    // that a turn changes where the boat goes and not how fast. A boat going backwards, as off a wall, only loses
+    private void Hold(bool drifting)
+    {
+        int grip = drifting ? DriftGrip : Grip;
+        var ahead = new Vec(0, 0, -256).RotateY(-CameraDegrees);
+        int along = Fixed.Mul(Velocity.X, ahead.X) + Fixed.Mul(Velocity.Z, ahead.Z);
+        double before = Math.Sqrt((double)Velocity.X * Velocity.X + (double)Velocity.Z * Velocity.Z);
+        Velocity -= new Vec(Held(Velocity.X - Fixed.Mul(ahead.X, along), grip), 0, Held(Velocity.Z - Fixed.Mul(ahead.Z, along), grip));
+        double after = Math.Sqrt((double)Velocity.X * Velocity.X + (double)Velocity.Z * Velocity.Z);
+        if (along > 0 && after > 0)
+        {
+            Velocity = new Vec((int)Math.Round(Velocity.X * before / after), 0, (int)Math.Round(Velocity.Z * before / after));
+        }
+    }
+
+    // One more than its part, which is nothing for a small slide
+    private static int Held(int sideways, int grip) => sideways * grip / 256 + Math.Sign(sideways);
+
     private void UpdateCamera()
     {
         PreRotateCamera += Velocity;
@@ -351,7 +394,10 @@ internal sealed class BoatRace
     /// <summary>Where the boat is on the course, in pixels.</summary>
     public (int X, int Y) Position => (Ship.X >> 8, Ship.Z >> 8);
 
-    // check_for_collisions: on a wall, the boat goes back the way it came and bounces off at half speed
+    // Speed kept off a wall, out of 256. The original kept half
+    private const int Bounce = 168;
+
+    // check_for_collisions: on a wall, the boat goes back the way it came and bounces off
     private void CheckForCollisions()
     {
         if (_isWall(Ship.X >> 8, Ship.Z >> 8))
@@ -359,7 +405,7 @@ internal sealed class BoatRace
             var back = -Velocity;
             Ship += back;
             PreRotateCamera += back;
-            Velocity = back.Times(128);
+            Velocity = back.Times(Bounce);
         }
     }
 }

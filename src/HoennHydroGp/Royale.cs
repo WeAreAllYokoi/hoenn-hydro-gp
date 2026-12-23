@@ -146,7 +146,7 @@ internal sealed partial class Royale
             _held[r.Id] = k;
             Actions(r, pressed);
             if (r.IsRamming) Charge(r);
-            r.Boat.Step(r.IsDiving ? (ushort)(k & (BoatRace.KeyLeft | BoatRace.KeyRight | BoatRace.KeyA)) : k);
+            r.Boat.Step(r.IsDiving ? (ushort)(k & (BoatRace.SteerKeys | BoatRace.KeyA)) : k);
             Timers(r);
         }
         Bumps();

@@ -7,8 +7,8 @@ namespace EmeraldExpansion.Mods.WaterRace;
 
 internal static class RaceControls
 {
-    // A stick or trigger counts from here on
-    private const float Tilted = 0.4f, Pulled = 0.3f;
+    // A trigger counts from here on. The stick steers from the first, and all the way from the second
+    private const float Pulled = 0.3f, Tilted = 0.15f, FullyTilted = 0.95f;
 
     /// <summary>The race's controls, as the game window's Controls page lists them.</summary>
     public static readonly IReadOnlyList<ViewControl> Named =
@@ -29,8 +29,16 @@ internal static class RaceControls
         Add(ViewButtons.RightShoulder, RaceItems.KeyThrow);
         Add(ViewButtons.LeftShoulder, RaceItems.KeyDive);
         keys |= controls.RightTrigger > Pulled ? BoatRace.KeyBoost : 0;
-        keys |= controls.LeftStick.X < -Tilted ? BoatRace.KeyLeft : 0;
-        keys |= controls.LeftStick.X > Tilted ? BoatRace.KeyRight : 0;
-        return (ushort)keys;
+        return (ushort)(keys | BoatRace.Steer(Steer(controls.LeftStick.X)));
     }
+
+    // Eighths of a full turn. The first half of the stick's way does a quarter of it, for small corrections
+    private static int Steer(float tilt)
+    {
+        float part = Math.Clamp((Math.Abs(tilt) - Tilted) / (FullyTilted - Tilted), 0, 1);
+        return Math.Sign(tilt) * (int)MathF.Ceiling(part * part * BoatRace.FullSteer);
+    }
+
+    /// <summary>What is held since the race's last frame: every button of both, but only the newest steering.</summary>
+    public static ushort Add(ushort keys, ushort newest) => (ushort)(keys & ~BoatRace.SteerKeys | newest);
 }

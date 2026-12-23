@@ -177,7 +177,7 @@ internal sealed class RaceScene : IDisposable
             _cameraMode = _cameraMode % 4 + 1;
         }
 
-        _keys |= RaceControls.Keys(frame.Controls);
+        _keys = RaceControls.Add(_keys, RaceControls.Keys(frame.Controls));
         for (_steps = Math.Min(_steps + frame.Delta * ServerFrames.Rate, 10); _steps >= 1; _steps--)
         {
             _prediction.Step(isAsked ? (ushort)0 : _keys, frame.ControlsNumber);
@@ -242,14 +242,15 @@ internal sealed class RaceScene : IDisposable
         _camera.Fov += _boostFov;
     }
 
-    // Whether a racer close behind the player stands between them and the camera, where they would fill the picture
+    // Whether a racer behind the player would fill the picture: between them and the camera, or beside the camera itself
     private bool IsInTheWay(Vector3 at)
     {
-        const float beside = 24;
+        const float beside = 24, near = 25;
         var (from, ahead) = (RaceGround.Flat(_camera.Position), RaceGround.Flat(-_camera.Basis.Z).Normalized());
         var (racer, me) = (RaceGround.Flat(at) - from, RaceGround.Flat(_now.Ship) - from);
         float along = racer.Dot(ahead), across = Math.Abs(racer.Cross(ahead));
-        return _cameraMode != 4 && along > 0 && along < me.Dot(ahead) - 4 && across < beside * along / Math.Max(1, me.Dot(ahead));
+        float mine = Math.Max(1, me.Dot(ahead));
+        return _cameraMode != 4 && along > 0 && (along < near || along < mine - 4 && across < beside * along / mine);
     }
 
     private void GoUnder(Shown shown)
