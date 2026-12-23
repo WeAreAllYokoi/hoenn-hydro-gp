@@ -173,7 +173,7 @@ internal sealed class RaceRound(MiniGameRound round, RaceRules rules)
         }
 
         int racer = Array.IndexOf(running.Racers, account);
-        return (shot.Frame.Phase, shot.Frame.Racers[racer], shot, leaving => [.. shot.Packed, .. RaceFrame.Pack(shot.Own[racer] with { Leaving = leaving })]);
+        return (shot.Frame.Phase, shot.Frame.Racers[racer], shot, leaving => [.. shot.Packed, .. (shot.Own[racer] with { Leaving = leaving }).Pack()]);
     }
 
     /// <summary>

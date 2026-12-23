@@ -18,7 +18,7 @@ player's own game. Start with `src/HoennHydroGp/WaterRaceMod.cs`, which is short
 - **Run one game for everyone.** `SharedRace.cs` runs the whole race and knows nothing of the server or the running game, so it
   can be tested alone. `RaceRound.cs` connects it to the server.
 - **Do long work before the game opens.** `CoursePreparation.cs` builds the course while the launcher sets up the server's mods.
-- **Draw the mini-game in 3D.** `View/RaceView.cs` is what a player's game window draws, and `RaceWire.cs` is what the server tells
+- **Draw the mini-game in 3D.** `View/RaceScene.cs` is what a player's game window draws, and `RaceWire.cs` is what the server tells
   it. `RacePrediction.cs` moves the player's own boat before the server answers.
 - **Read maps and tilesets out of the game.** `src/CourseBuilder/GameData.cs` gets them through the SDK.
 

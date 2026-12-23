@@ -1,5 +1,5 @@
-// How a racer or rider is drawn, in the race and in the battle royale: the picture upright on the water, Emerald's surf bobbing, the wake, the boost and turbo effects, a hit's flash and splash, the spin-out and the dive. Also the thrown
-// Poké Balls and the pickups. Part of the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
+// How a racer or rider is drawn, in the race and in the battle royale: the picture upright on the water, Emerald's surf bobbing, the wake,
+// the boost and turbo effects, a hit's flash and splash, the spin-out and the dive. Part of the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
 using Godot;
 
 namespace EmeraldExpansion.Mods.WaterRace.View;
@@ -332,7 +332,7 @@ internal sealed class RiderLook
         };
     }
 
-    /// <summary>A ring of foam on the water round something floating.</summary>
+    /// <summary>Foam round whatever floats, <paramref name="radius"/> wide from its middle.</summary>
     public static MeshInstance3D Ring(float radius)
     {
         var mat = new StandardMaterial3D
@@ -344,137 +344,6 @@ internal sealed class RiderLook
         {
             Mesh = new TorusMesh { InnerRadius = radius - 1.2f, OuterRadius = radius, Rings = 32, RingSegments = 4, Material = mat },
             Scale = new Vector3(1, 0.15f, 1), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
-    }
-}
-
-/// <summary>Thrown Poké Balls: the game's own ball, closed, trailing white sparks.</summary>
-internal sealed class ThrownBallLooks(Node3D parent, Texture2D ball)
-{
-    private readonly List<(Sprite3D Sprite, CpuParticles3D Trail)> _looks = [];
-
-    /// <summary>Shows a ball at each of <paramref name="balls"/>.</summary>
-    public void Place(IEnumerable<Vector3> balls)
-    {
-        int n = 0;
-        foreach (var at in balls)
-        {
-            if (n == _looks.Count)
-            {
-                var s = new Sprite3D
-                {
-                    Texture = ball, Vframes = 3, PixelSize = 1f, TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-                    Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Shaded = false, AlphaCut = SpriteBase3D.AlphaCutMode.Discard,
-                };
-                var trail = new CpuParticles3D
-                {
-                    Mesh = new SphereMesh { Radius = 0.9f, Height = 1.8f, RadialSegments = 6, Rings = 3, Material = WhiteFade() },
-                    Amount = 30, Lifetime = 0.35, LocalCoords = false, Gravity = Vector3.Zero, Spread = 180, InitialVelocityMin = 0,
-                    InitialVelocityMax = 3, ColorRamp = Fade(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                };
-                parent.AddChild(s);
-                parent.AddChild(trail);
-                _looks.Add((s, trail));
-            }
-            var (sprite, sparks) = _looks[n++];
-            if (!sprite.Visible)
-            {
-                sprite.Position = at;
-                sprite.ResetPhysicsInterpolation();
-            }
-            sprite.Visible = true;
-            sprite.Position = at;
-            sparks.Position = at;
-            sparks.Emitting = true;
-        }
-        for (int i = n; i < _looks.Count; i++)
-        {
-            _looks[i].Sprite.Visible = false;
-            _looks[i].Trail.Emitting = false;
-        }
-    }
-
-    private static StandardMaterial3D WhiteFade() => new()
-    {
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-        VertexColorUseAsAlbedo = true,
-    };
-
-    private static Gradient Fade()
-    {
-        var g = new Gradient();
-        g.SetColor(0, new Color(1, 1, 1, 0.9f));
-        g.SetColor(1, new Color(1, 1, 1, 0));
-        return g;
-    }
-}
-
-/// <summary>What floats on the water to pick up.</summary>
-internal static class PickupModels
-{
-    // A ring of foam on the water round something floating
-    internal static MeshInstance3D Foam(Vector3 at, float radius)
-    {
-        var mat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            AlbedoColor = new Color(1, 1, 1, 0.85f), CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        };
-        return new MeshInstance3D
-        {
-            Mesh = new TorusMesh { InnerRadius = radius - 1.2f, OuterRadius = radius, Rings = 32, RingSegments = 4, Material = mat },
-            Position = at + Vector3.Up * 0.6f, Scale = new Vector3(1, 0.15f, 1), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
-    }
-
-    // A dive to pick up: a big see-through bubble bobbing on the water, with a ring of foam
-    public static Node3D DiveBubble()
-    {
-        var root = new Node3D();
-        var mat = new StandardMaterial3D
-        {
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0.47f, 0.72f, 0.97f, 0.7f),
-            Roughness = 0.1f, Metallic = 0.2f, RimEnabled = true, Rim = 0.6f,
-        };
-        root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 7, Height = 14, Material = mat }, Position = Vector3.Up * 8 });
-        root.AddChild(Foam(Vector3.Zero, 10));
-        return root;
-    }
-
-    // A Poké Ball to pick up: the thrown ball's picture, upright on the water, with a ring of foam
-    public static Node3D BallPickup(Texture2D ball)
-    {
-        var root = new Node3D();
-        root.AddChild(new Sprite3D
-        {
-            Texture = ball, Vframes = 3, PixelSize = 1f, Offset = new Vector2(0, 7), TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-            Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, Shaded = false, AlphaCut = SpriteBase3D.AlphaCutMode.Discard,
-        });
-        root.AddChild(Foam(Vector3.Zero, 9));
-        return root;
-    }
-
-    // A soft white glow behind a ball on the water, so it stands out
-    public static MeshInstance3D Glow()
-    {
-        var fade = new Gradient();
-        fade.SetColor(0, new Color(1, 1, 1, 0.3f));
-        fade.SetColor(1, new Color(1, 1, 1, 0));
-        var texture = new GradientTexture2D
-        {
-            Gradient = fade, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(1f, 0.5f),
-            Width = 64, Height = 64,
-        };
-        var mat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
-            AlbedoTexture = texture, NoDepthTest = false,
-        };
-        return new MeshInstance3D
-        {
-            Mesh = new QuadMesh { Size = new Vector2(18, 18), Material = mat }, Position = Vector3.Up * 7,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
     }
 }

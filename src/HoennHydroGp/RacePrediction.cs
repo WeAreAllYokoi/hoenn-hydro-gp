@@ -23,7 +23,7 @@ internal sealed class RacePrediction(Func<int, int, bool> isWall, int diveDrag)
     private int _frame;
     private int _diving;
 
-    /// <summary>The boat as the player sees it.</summary>
+    /// <summary>The server's last answer with the player's later frames run on it, which is what they see.</summary>
     public BoatRace Boat { get; } = new(isWall);
 
     /// <summary>Whether the race is on, so that the boat may move.</summary>

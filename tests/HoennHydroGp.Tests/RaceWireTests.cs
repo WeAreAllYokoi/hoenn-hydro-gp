@@ -48,7 +48,7 @@ public class RaceWireTests
             race.Step(Keys(race, pilots));
             sent = race.Snapshot();
             var own = new RacerOwn(uint.MaxValue - 1, LeaveQuestion.No, 3, 1, 59, race.Rider(5).Boat.Save());
-            byte[] packed = [.. sent.Pack(), .. RaceFrame.Pack(own)];
+            byte[] packed = [.. sent.Pack(), .. own.Pack()];
             longest = Math.Max(longest, packed.Length);
             var (frame, mine) = RaceFrame.Unpack(packed);
             Assert.Equal((sent.Phase, sent.Clock), (frame.Phase, frame.Clock));

@@ -18,13 +18,11 @@ public partial class RaceDrive : Node3D
 {
     private const double Rate = 59.7275;
 
-    private RaceViewFiles? _files;
-    private RaceCourse? _course;
-    private RacerLook? _look;
-    private RaceView? _view;
-    private Node3D? _root;
-    private SharedRace? _race;
-    private List<RacePilot> _pilots = [];
+    private sealed record Track(RaceViewFiles Files, RaceCourse Course, RacerLook Look);
+
+    private sealed record Run(Track Track, SharedRace Race, List<RacePilot> Pilots, RaceView View, Node3D Root);
+
+    private Run? _run;
     private readonly Queue<(double Due, ViewControls Controls, uint Number)> _toServer = new();
     private readonly Queue<(double Due, long Frame, byte[] State)> _toView = new();
     private readonly int[] _presses = new int[13];
@@ -46,9 +44,9 @@ public partial class RaceDrive : Node3D
     public void Begin(string course, string maps, string shots, bool pilot)
     {
         (_isPilot, _folder) = (pilot, shots);
-        _files = new RaceViewFiles(course, File.ReadAllText(maps), File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(maps)!, "rings.json")), Shaders.Read);
-        _course = new RaceCourse(new CourseWalls(File.ReadAllBytes(Path.Combine(course, "water.bin"))), _files.Rings);
-        _look = RaceOpening.Unpack(File.ReadAllBytes(Path.Combine(course, "racer.bin"))).Racers[0];
+        var files = new RaceViewFiles(course, File.ReadAllText(maps), File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(maps) ?? "", "rings.json")), Shaders.Read);
+        var track = new Track(files, new RaceCourse(new CourseWalls(File.ReadAllBytes(Path.Combine(course, "water.bin"))), files.Rings),
+            RaceOpening.Unpack(File.ReadAllBytes(Path.Combine(course, "racer.bin"))).Racers[0]);
         _shots = [.. OS.GetEnvironment("COURSE_SHOOT").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(shot => shot.Split(':'))
             .Select(shot => (shot[0], double.Parse(shot[1], CultureInfo.InvariantCulture)))];
         if (OS.GetEnvironment("COURSE_RECORD") is { Length: > 0 } record)
@@ -57,30 +55,32 @@ public partial class RaceDrive : Node3D
             _record.WriteLine("frame,x,z,heading");
         }
 
-        Restart();
+        Restart(track);
     }
 
-    private void Restart()
+    private void Restart(Track track)
     {
-        _view?.Close();
-        _root?.QueueFree();
+        _run?.View.Close();
+        _run?.Root.QueueFree();
+        var course = track.Course;
         int racers = 1 + Number("COURSE_RIVALS", 7), seed = Number("COURSE_SEED", 5);
-        _race = new SharedRace(_course!, racers, Number("COURSE_LIMIT", 240) * SharedRace.FramesPerSecond, seed);
-        var rings = _course!.Rings.Select(ring => (ring.X, ring.Y)).ToList();
-        _pilots = [.. Enumerable.Range(1, racers).Select(i => new RacePilot(rings, _course.Walls.IsWall, seed + i))];
+        var race = new SharedRace(course, racers, Number("COURSE_LIMIT", 240) * SharedRace.FramesPerSecond, seed);
+        var rings = course.Rings.Select(ring => (ring.X, ring.Y)).ToList();
+        List<RacePilot> pilots = [.. Enumerable.Range(1, racers).Select(i => new RacePilot(rings, course.Walls.IsWall, seed + i))];
         if (Number("COURSE_RING", 0) is > 0 and var ring)
         {
             for (int i = 0; i < racers; i++)
             {
-                _race.SkipTo(i, Math.Max(0, ring - i / 3), i);
-                _pilots[i].SkipTo(Math.Max(0, ring - i / 3));
+                race.SkipTo(i, Math.Max(0, ring - i / 3), i);
+                pilots[i].SkipTo(Math.Max(0, ring - i / 3));
             }
         }
 
         string[] names = ["ROWAN", "KAI", "RENA", "TOMAS", "LUCIA", "OREN", "JUNE", "PIA", "MIRA", "THEO", "NOVA", "FINN", "IRIS", "HUGO", "WREN", "ABEL"];
-        _view = new RaceView(_files!);
-        _root = _view.CreateRoot(new RaceOpening(0, [.. Enumerable.Range(0, racers).Select(i => _look! with { Name = names[i] })]).Pack());
-        AddChild(_root);
+        var view = new RaceView(track.Files);
+        var root = view.CreateRoot(new RaceOpening(0, [.. Enumerable.Range(0, racers).Select(i => track.Look with { Name = names[i] })]).Pack());
+        AddChild(root);
+        _run = new Run(track, race, pilots, view, root);
         (_shownAt, _steps, _frame, _sinceState) = (-1, 0, 0, 0);
         _toServer.Clear();
         _toView.Clear();
@@ -88,7 +88,7 @@ public partial class RaceDrive : Node3D
 
     public override void _Process(double delta)
     {
-        if (_view is not { IsReady: true } view || _race is null)
+        if (_run is not { View: { IsReady: true } view } run)
         {
             return;
         }
@@ -110,7 +110,7 @@ public partial class RaceDrive : Node3D
 
         for (_steps = Math.Min(_steps + delta * Rate, 10); _steps >= 1; _steps--)
         {
-            _toView.Enqueue((now + delay, ++_frame, Serve()));
+            _toView.Enqueue((now + delay, ++_frame, Serve(run)));
         }
 
         _sinceState += delta;
@@ -126,21 +126,21 @@ public partial class RaceDrive : Node3D
         if (_starts)
         {
             _starts = false;
-            Restart();
+            Restart(run.Track);
         }
     }
 
     // A frame of the server's
-    private byte[] Serve()
+    private byte[] Serve(Run run)
     {
         const int waits = 40;
-        var race = _race!;
+        var (race, pilots) = (run.Race, run.Pilots);
         if (_frame > waits)
         {
-            var keys = new ushort[_pilots.Count];
+            var keys = new ushort[pilots.Count];
             for (int i = 0; i < keys.Length && !race.IsCountingDown; i++)
             {
-                keys[i] = i == 0 && !_isPilot ? RaceControls.Keys(_served) : _pilots[i].Keys(race.Items, race.Rider(i), race.Frame);
+                keys[i] = i == 0 && !_isPilot ? RaceControls.Keys(_served) : pilots[i].Keys(race.Items, race.Rider(i), race.Frame);
             }
 
             race.Step(keys);
@@ -152,15 +152,15 @@ public partial class RaceDrive : Node3D
 
         if (_record is not null && !race.IsCountingDown && race.Frame % 10 == 0)
         {
-            var (x, y) = race.Rider(0).At;
-            _record.WriteLine(FormattableString.Invariant($"{race.Frame},{_course!.Walls.Left * 16 + x * 2:F1},{_course.Walls.Top * 16 + y * 2:F1},{race.Rider(0).Boat.CameraDegrees}"));
+            var ((x, y), walls) = (race.Rider(0).At, run.Track.Course.Walls);
+            _record.WriteLine(FormattableString.Invariant($"{race.Frame},{walls.Left * 16 + x * 2:F1},{walls.Top * 16 + y * 2:F1},{race.Rider(0).Boat.CameraDegrees}"));
         }
 
         var frame = race.Snapshot();
         frame = _frame > waits ? frame : frame with { Phase = RacePhase.Waiting };
         var me = race.Rider(0);
         var asked = OS.GetEnvironment("COURSE_ASK") == "1" ? LeaveQuestion.Yes : LeaveQuestion.None;
-        return [.. frame.Pack(), .. RaceFrame.Pack(new RacerOwn(_servedNumber, asked, me.Balls, me.Dives, me.DivingFrames, me.Boat.Save()))];
+        return [.. frame.Pack(), .. new RacerOwn(_servedNumber, asked, me.Balls, me.Dives, me.DivingFrames, me.Boat.Save()).Pack()];
     }
 
     // The keyboard's and the controller's buttons, on the defaults of the game window
@@ -233,7 +233,7 @@ public partial class RaceDrive : Node3D
 
     public override void _ExitTree()
     {
-        _view?.Close();
+        _run?.View.Close();
         _record?.Dispose();
     }
 }

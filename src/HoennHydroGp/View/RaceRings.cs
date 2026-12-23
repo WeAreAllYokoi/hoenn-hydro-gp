@@ -73,7 +73,7 @@ internal sealed class RaceRings
         }
     }
 
-    /// <summary>A chequered line painted on the water across the course.</summary>
+    /// <summary>The line the racers start behind: a chequered band on the water, across the course at <paramref name="at"/>.</summary>
     public static MeshInstance3D StartLine(Vector3 at)
     {
         const float width = 120, depth = 8;

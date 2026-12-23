@@ -73,24 +73,14 @@ internal sealed record RaceOpening(int Me, IReadOnlyList<RacerLook> Racers)
     {
         using var reader = new BinaryReader(new DeflateStream(new MemoryStream(packed.ToArray()), CompressionMode.Decompress));
         int me = reader.ReadByte();
-        var racers = new RacerLook[reader.ReadByte()];
-        for (int i = 0; i < racers.Length; i++)
-        {
-            racers[i] = new RacerLook(reader.ReadString(), Sprite(reader), Sprite(reader), Sprite(reader), Sprite(reader));
-        }
-
-        return new RaceOpening(me, racers);
+        return new RaceOpening(me, reader.ReadMany(reader.ReadByte(),
+            from => new RacerLook(from.ReadString(), Sprite(from), Sprite(from), Sprite(from), Sprite(from))));
     }
 
     private static RacerSprite Sprite(BinaryReader reader)
     {
         int width = reader.ReadByte(), height = reader.ReadByte();
-        var colors = new ushort[reader.ReadByte()];
-        for (int i = 0; i < colors.Length; i++)
-        {
-            colors[i] = reader.ReadUInt16();
-        }
-
+        ushort[] colors = reader.ReadMany(reader.ReadByte(), from => from.ReadUInt16());
         return new RacerSprite(width, height, colors, reader.ReadBytes(width * height));
     }
 }
@@ -122,7 +112,7 @@ internal enum RacerDoing : byte
     Diving = 2,
     Turbo = 4,
 
-    /// <summary>A boost or the turbo fired in this very frame.</summary>
+    /// <summary>Set for one frame only, as a boost or the turbo goes off.</summary>
     Fired = 8,
 
     /// <summary>A Poké Ball hit them in this very frame.</summary>
@@ -133,7 +123,7 @@ internal enum RacerDoing : byte
 internal readonly record struct RacerNow(int X, int Y, int Degrees, int Tilt, RacerDoing Doing, int BoostFrames, int SpinFrames, int SafeFrames,
     int Hits, int Rings, int Place, int FinishedAt);
 
-/// <summary>The question whether to leave the race, while a player is asked it.</summary>
+/// <summary>"Leave the RACE?": the answer a player is on, or None while they aren't asked.</summary>
 internal enum LeaveQuestion : byte
 {
     None,
@@ -144,7 +134,34 @@ internal enum LeaveQuestion : byte
 /// <summary>What only a racer's own PC is told: their boat whole, to drive it ahead of the server's answers, and what they hold.</summary>
 /// <param name="ControlsNumber">The number of the controls this frame was run with.</param>
 /// <param name="Boat">The boat (<see cref="BoatRace.Save"/>).</param>
-internal sealed record RacerOwn(uint ControlsNumber, LeaveQuestion Leaving, int Balls, int Dives, int DivingFrames, int[] Boat);
+internal sealed record RacerOwn(uint ControlsNumber, LeaveQuestion Leaving, int Balls, int Dives, int DivingFrames, int[] Boat)
+{
+    /// <summary>Packs it, to go after the frame every racer is told (<see cref="RaceFrame.Pack"/>).</summary>
+    public byte[] Pack()
+    {
+        using var packed = new MemoryStream();
+        using var writer = new BinaryWriter(packed);
+        writer.Write(ControlsNumber);
+        writer.Write((byte)Leaving);
+        writer.Write((byte)Balls);
+        writer.Write((byte)Dives);
+        writer.Write((byte)DivingFrames);
+        foreach (int value in Boat)
+        {
+            // The sign goes to the lowest bit, so that a small number is short whichever it has
+            writer.Write7BitEncodedInt(value << 1 ^ value >> 31);
+        }
+
+        return packed.ToArray();
+    }
+
+    public static RacerOwn Unpack(BinaryReader reader) => new(reader.ReadUInt32(), (LeaveQuestion)reader.ReadByte(), reader.ReadByte(), reader.ReadByte(),
+        reader.ReadByte(), reader.ReadMany(BoatRace.SavedSize, from =>
+        {
+            int value = from.Read7BitEncodedInt();
+            return (int)((uint)value >> 1) ^ -(value & 1);
+        }));
+}
 
 /// <summary>A frame of a race.</summary>
 /// <param name="Clock">Frames since GO; in the countdown, frames until it.</param>
@@ -156,7 +173,7 @@ internal sealed record RaceFrame(RacePhase Phase, int Clock, IReadOnlyList<Racer
     // A ball's place is sent in sixteenths of a pixel
     private const float BallParts = 16;
 
-    /// <summary>Packs what every racer's PC is told alike. <see cref="Pack(RacerOwn)"/> goes after it.</summary>
+    /// <summary>Packs what every racer's PC is told alike. <see cref="RacerOwn.Pack"/> goes after it.</summary>
     public byte[] Pack()
     {
         using var packed = new MemoryStream();
@@ -197,58 +214,23 @@ internal sealed record RaceFrame(RacePhase Phase, int Clock, IReadOnlyList<Racer
         return packed.ToArray();
     }
 
-    public static byte[] Pack(RacerOwn own)
-    {
-        using var packed = new MemoryStream();
-        using var writer = new BinaryWriter(packed);
-        writer.Write(own.ControlsNumber);
-        writer.Write((byte)own.Leaving);
-        writer.Write((byte)own.Balls);
-        writer.Write((byte)own.Dives);
-        writer.Write((byte)own.DivingFrames);
-        foreach (int value in own.Boat)
-        {
-            writer.Write7BitEncodedInt(value << 1 ^ value >> 31);
-        }
-
-        return packed.ToArray();
-    }
-
     /// <summary>Reads a frame and the racer's own part after it.</summary>
     public static (RaceFrame Frame, RacerOwn Own) Unpack(ReadOnlySpan<byte> packed)
     {
         using var reader = new BinaryReader(new MemoryStream(packed.ToArray()), Encoding.UTF8);
         var phase = (RacePhase)reader.ReadByte();
         int clock = reader.ReadUInt16();
-        var racers = new RacerNow[reader.ReadByte()];
-        for (int i = 0; i < racers.Length; i++)
-        {
-            racers[i] = new RacerNow(reader.ReadInt32(), reader.ReadInt32(), reader.ReadUInt16(), reader.ReadSByte(), (RacerDoing)reader.ReadByte(),
-                reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), reader.ReadUInt16());
-        }
-
-        var pickups = new (PickupKind, int)[reader.ReadByte()];
-        for (int i = 0; i < pickups.Length; i++)
-        {
-            pickups[i] = ((PickupKind)reader.ReadByte(), reader.ReadByte());
-        }
-
-        var balls = new (float, float)[reader.ReadByte()];
-        for (int i = 0; i < balls.Length; i++)
-        {
-            balls[i] = (reader.ReadUInt16() / BallParts, reader.ReadUInt16() / BallParts);
-        }
-
-        uint number = reader.ReadUInt32();
-        var leaving = (LeaveQuestion)reader.ReadByte();
-        int held = reader.ReadByte(), dives = reader.ReadByte(), diving = reader.ReadByte();
-        var boat = new int[BoatRace.SavedSize];
-        for (int i = 0; i < boat.Length; i++)
-        {
-            int value = reader.Read7BitEncodedInt();
-            boat[i] = (int)((uint)value >> 1) ^ -(value & 1);
-        }
-
-        return (new RaceFrame(phase, clock, racers, pickups, balls), new RacerOwn(number, leaving, held, dives, diving, boat));
+        var racers = reader.ReadMany(reader.ReadByte(), from => new RacerNow(from.ReadInt32(), from.ReadInt32(), from.ReadUInt16(), from.ReadSByte(),
+            (RacerDoing)from.ReadByte(), from.ReadByte(), from.ReadByte(), from.ReadByte(), from.ReadByte(), from.ReadByte(), from.ReadByte(), from.ReadUInt16()));
+        var pickups = reader.ReadMany(reader.ReadByte(), from => ((PickupKind)from.ReadByte(), (int)from.ReadByte()));
+        var balls = reader.ReadMany(reader.ReadByte(), from => (from.ReadUInt16() / BallParts, from.ReadUInt16() / BallParts));
+        return (new RaceFrame(phase, clock, racers, pickups, balls), RacerOwn.Unpack(reader));
     }
+}
+
+internal static class RaceReading
+{
+    /// <summary>Reads <paramref name="count"/> things one after another.</summary>
+    public static T[] ReadMany<T>(this BinaryReader reader, int count, Func<BinaryReader, T> read) =>
+        [.. Enumerable.Range(0, count).Select(_ => read(reader))];
 }

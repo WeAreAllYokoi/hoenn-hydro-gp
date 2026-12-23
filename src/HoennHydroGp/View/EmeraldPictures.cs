@@ -21,15 +21,19 @@ internal sealed class EmeraldPictures
 
     public EmeraldPictures(string folder)
     {
-        Texture2D Picture(string name)
-        {
-            using var image = Image.LoadFromFile(Path.Combine(folder, name + ".png"));
-            return ImageTexture.CreateFromImage(image);
-        }
-
+        Texture2D Picture(string name) => Load(Path.Combine(folder, name + ".png"));
         (_letters, _window, _message, _arrow, Ball) = (Picture("letters"), Picture("window"), Picture("message"), Picture("arrow"), Picture("ball"));
         _glyphs = (JsonSerializer.Deserialize<Dictionary<string, int[]>>(File.ReadAllBytes(Path.Combine(folder, "letters.json"))) ?? [])
             .ToDictionary(glyph => glyph.Key[0], glyph => glyph.Value);
+    }
+
+    /// <summary>A picture the setup made.</summary>
+    /// <exception cref="InvalidDataException">It can't be loaded.</exception>
+    public static Texture2D Load(string file)
+    {
+        using var image = new Image();
+        var error = image.Load(file);
+        return error == Error.Ok ? ImageTexture.CreateFromImage(image) : throw new InvalidDataException($"{file} can't be loaded: {error}");
     }
 
     /// <summary>A Poké Ball, the first of three frames one above another. The others open it.</summary>

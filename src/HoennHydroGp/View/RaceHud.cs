@@ -61,7 +61,6 @@ internal sealed class RaceHud : IDisposable
     /// <summary>The course from above.</summary>
     public Texture2D? Map { get; set; }
 
-    /// <summary>Shows a frame.</summary>
     public void Show(HudFrame frame)
     {
         _frame = frame;

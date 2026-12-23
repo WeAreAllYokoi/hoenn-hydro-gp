@@ -27,8 +27,16 @@ internal sealed class CourseLoader(string folder, Func<string, string> shader, b
     // A mesh with an anchor for each vertex: foliage, which turns to the camera, and the waterfall, which runs down its tiles
     private const int AnchoredStride = 9;
 
-    private sealed record Item(string Layer, string? Image, int Stride, string? Mesh, string? Model, string? Instances, string? Scenery,
-        IReadOnlyList<float[]>? Places);
+    // What a map's list names: a mesh, a model at many places, or a scenery model at many places
+    private abstract record Item;
+
+    private sealed record Look(string Layer, string Image, int Stride);
+
+    private sealed record Drawn(Look Look, string Mesh) : Item;
+
+    private sealed record DrawnMany(Look Look, string Model, string Instances) : Item;
+
+    private sealed record Standing(string Scenery, IReadOnlyList<float[]> Places) : Item;
 
     private readonly ConcurrentDictionary<string, Lazy<Texture2D>> _textures = new();
     private readonly ConcurrentDictionary<string, Lazy<ArrayMesh>> _meshes = new();
@@ -39,9 +47,19 @@ internal sealed class CourseLoader(string folder, Func<string, string> shader, b
     public Node3D Load(string places, CancellationToken cancellation = default)
     {
         using var placed = JsonDocument.Parse(places);
-        var root = LoadMaps(placed.RootElement.EnumerateObject().Select(map => (map.Name, map.Value[0].GetInt32(), map.Value[1].GetInt32())), cancellation);
-        root.AddChild(Sea());
-        return root;
+        // Whichever fails must leave nothing of the other behind: Godot frees no node by itself
+        var sea = Sea();
+        try
+        {
+            var root = LoadMaps(placed.RootElement.EnumerateObject().Select(map => (map.Name, map.Value[0].GetInt32(), map.Value[1].GetInt32())), cancellation);
+            root.AddChild(sea);
+            return root;
+        }
+        catch
+        {
+            sea.Free();
+            throw;
+        }
     }
 
     /// <summary>Loads maps alone, each at its place in blocks, with no sea past them.</summary>
@@ -54,7 +72,13 @@ internal sealed class CourseLoader(string folder, Func<string, string> shader, b
             Parallel.For(0, items.Count, new ParallelOptions { CancellationToken = cancellation }, i =>
             {
                 var (x, y, item) = items[i];
-                nodes[i] = item.Scenery is null ? Drawn(item) : Scenery(item);
+                nodes[i] = item switch
+                {
+                    Drawn one => new MeshInstance3D { Mesh = MeshOf(one.Mesh, one.Look.Stride), MaterialOverride = Material(one.Look) },
+                    DrawnMany many => ManyOf(many),
+                    Standing standing => Scenery(standing),
+                    _ => throw new InvalidOperationException($"{item} can't be drawn."),
+                };
                 nodes[i].Position = new Vector3(x * Block, 0, y * Block);
             });
         }
@@ -104,28 +128,30 @@ internal sealed class CourseLoader(string folder, Func<string, string> shader, b
         using var list = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, map + ".json")));
         foreach (var item in list.RootElement.EnumerateArray())
         {
-            string? Text(string name) => item.TryGetProperty(name, out var value) ? value.GetString() : null;
-            string layer = Text("layer") ?? "";
-            if (layer != HiddenLayer && (hasScenery || Text("scenery") is null))
+            JsonElement Needed(string name) => item.TryGetProperty(name, out var value) ? value
+                : throw new InvalidDataException($"{map}.json has an item without \"{name}\".");
+            string Text(string name) => Needed(name).GetString() ?? throw new InvalidDataException($"{map}.json has an item whose \"{name}\" is empty.");
+            if (item.TryGetProperty("scenery", out _))
             {
-                yield return new Item(layer, Text("image"), item.TryGetProperty("stride", out var stride) ? stride.GetInt32() : 0, Text("mesh"), Text("model"),
-                    Text("instances"), Text("scenery"), item.TryGetProperty("places", out var at)
-                        ? [.. at.EnumerateArray().Select(place => place.EnumerateArray().Select(value => value.GetSingle()).ToArray())] : null);
+                if (hasScenery)
+                {
+                    yield return new Standing(Text("scenery"),
+                        [.. Needed("places").EnumerateArray().Select(place => place.EnumerateArray().Select(value => value.GetSingle()).ToArray())]);
+                }
+            }
+            else if (Text("layer") is var layer && layer != HiddenLayer)
+            {
+                var look = new Look(layer, Text("image"), Needed("stride").GetInt32());
+                yield return item.TryGetProperty("model", out _) ? new DrawnMany(look, Text("model"), Text("instances")) : new Drawn(look, Text("mesh"));
             }
         }
     }
 
-    private GeometryInstance3D Drawn(Item item)
+    private MultiMeshInstance3D ManyOf(DrawnMany item)
     {
-        var material = Material(item);
-        if (item.Model is not { } model)
-        {
-            return new MeshInstance3D { Mesh = MeshOf(item.Mesh!, item.Stride), MaterialOverride = material };
-        }
-
-        var file = File.ReadAllBytes(Path.Combine(folder, item.Instances!)).AsSpan();
+        var file = File.ReadAllBytes(Path.Combine(folder, item.Instances)).AsSpan();
         var at = MemoryMarshal.Cast<byte, Vector3>(file[4..]);
-        return Many(MeshOf(model, item.Stride), at.Length, material, Transforms(at));
+        return Many(MeshOf(item.Model, item.Look.Stride), at.Length, Material(item.Look), Transforms(at));
     }
 
     private static List<Transform3D> Transforms(ReadOnlySpan<Vector3> places)
@@ -153,13 +179,13 @@ internal sealed class CourseLoader(string folder, Func<string, string> shader, b
 
     // One model at many places, each x, y, z, height and degrees about the upright: every mesh in it is scaled so that the whole
     // model stands that tall
-    private Node3D Scenery(Item item)
+    private Node3D Scenery(Standing item)
     {
-        var (parts, height) = Once(_scenery, item.Scenery!, SceneryModel);
+        var (parts, height) = Once(_scenery, item.Scenery, SceneryModel);
         var root = new Node3D();
         foreach (var (mesh, inModel) in parts)
         {
-            root.AddChild(Many(mesh, item.Places!.Count, null, [.. item.Places.Select(p =>
+            root.AddChild(Many(mesh, item.Places.Count, null, [.. item.Places.Select(p =>
                 new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(p[4])).Scaled(Vector3.One * (p[3] / height)), new Vector3(p[0], p[1], p[2])) * inModel)]));
         }
 
@@ -239,22 +265,22 @@ internal sealed class CourseLoader(string folder, Func<string, string> shader, b
         return arrays;
     }
 
-    private Material Material(Item item)
+    private Material Material(Look look)
     {
-        if (item.Stride == AnchoredStride)
+        if (look.Stride == AnchoredStride)
         {
-            var own = new ShaderMaterial { Shader = Shader(item.Layer == "waterfall" ? "waterfall" : "foliage") };
-            own.SetShaderParameter("art", Picture(item.Image!));
+            var own = new ShaderMaterial { Shader = Shader(look.Layer == "waterfall" ? "waterfall" : "foliage") };
+            own.SetShaderParameter("art", Picture(look.Image));
             return own;
         }
 
         var material = new StandardMaterial3D
         {
-            AlbedoTexture = Picture(item.Image!), TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest, VertexColorUseAsAlbedo = true,
+            AlbedoTexture = Picture(look.Image), TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest, VertexColorUseAsAlbedo = true,
             // The builder's faces wind the other way from Godot's, so both sides are drawn
             CullMode = BaseMaterial3D.CullModeEnum.Disabled, Roughness = 1,
         };
-        if (item.Layer is not ("under" or "water"))
+        if (look.Layer is not ("under" or "water"))
         {
             (material.Transparency, material.AlphaScissorThreshold) = (BaseMaterial3D.TransparencyEnum.AlphaScissor, 0.5f);
         }
@@ -275,16 +301,12 @@ internal sealed class CourseLoader(string folder, Func<string, string> shader, b
             [new Vector2(0, 0), new Vector2(tiles, 0), new Vector2(tiles, tiles), new Vector2(0, tiles)],
             [Colors.White, Colors.White, Colors.White, Colors.White], [0, 1, 2, 0, 2, 3]);
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        var material = (StandardMaterial3D)Material(new Item("water", "sea.png", 6, null, null, null, null, null));
+        var material = (StandardMaterial3D)Material(new Look("water", "sea.png", 6));
         material.TextureRepeat = true;
         return new MeshInstance3D { Mesh = mesh, MaterialOverride = material };
     }
 
-    private Texture2D Picture(string file) => Once(_textures, file, name =>
-    {
-        using var image = Image.LoadFromFile(Path.Combine(folder, name));
-        return ImageTexture.CreateFromImage(image);
-    });
+    private Texture2D Picture(string file) => Once(_textures, file, name => EmeraldPictures.Load(Path.Combine(folder, name)));
 
     private Shader Shader(string name) => Once(_shaders, name, wanted => new Shader { Code = shader(wanted) });
 

@@ -288,19 +288,19 @@ internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
         }
 
         var controls = Views.Controls;
-        var latest = race.Latest(Account);
-        bool isIn = latest is not { Now.Doing: var doing, Phase: var phase } || phase != RacePhase.Over && !doing.HasFlag(RacerDoing.Out);
-        if (isIn)
+        bool isDone = false;
+        if (race.Latest(Account) is { } latest && (latest.Phase == RacePhase.Over || latest.Now.Doing.HasFlag(RacerDoing.Out)))
         {
-            Ask(me, controls);
+            isDone = true;
+            me.Leaving = LeaveQuestion.None;
+            WatchResults(me, controls, latest.Phase == RacePhase.Over);
         }
         else
         {
-            me.Leaving = LeaveQuestion.None;
-            WatchResults(me, controls, latest!.Value.Phase == RacePhase.Over);
+            Ask(me, controls);
         }
 
-        race.Frame(Account, isIn && me.Leaving == LeaveQuestion.None ? RaceControls.Keys(controls) : (ushort)0, Views.ControlsNumber);
+        race.Frame(Account, !isDone && me.Leaving == LeaveQuestion.None ? RaceControls.Keys(controls) : (ushort)0, Views.ControlsNumber);
         if (race.Latest(Account) is { } shot && (!ReferenceEquals(shot.Shot, me.Sent) || ++me.SentAgo >= SendAgain))
         {
             (me.Sent, me.SentAgo) = (shot.Shot, 0);

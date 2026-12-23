@@ -41,9 +41,9 @@ internal static class RacerPicture
         uint[] facings = [FaceNorth, FaceWest, FaceSouth];
         var pictures = facings.Select(_ => Blank()).ToArray();
         DrawBlob(ctx, game, facings, pictures);
-        for (int i = 0; i < facings.Length; i++)
+        foreach (var (facing, picture) in facings.Zip(pictures))
         {
-            DrawRider(ctx, game, Surfing, facings[i], pictures[i]);
+            DrawRider(ctx, game, Surfing, facing, picture);
         }
 
         int[] diver = Blank();
@@ -133,10 +133,10 @@ internal static class RacerPicture
         uint slot = (uint)ctx.Read16(blob + (uint)sprite["oam"].Offset + 4) >> 12;
         uint colors = game.Symbols.Address("gPlttBufferUnfaded") + (256 + slot * 16) * 2;
         uint anims = ctx.Read32(blob + (uint)sprite["anims"].Offset), images = ctx.Read32(blob + (uint)sprite["images"].Offset);
-        for (int i = 0; i < facings.Length; i++)
+        foreach (var (facing, picture) in facings.Zip(pictures))
         {
-            var (data, height) = Frame(ctx, anims, images, facings[i]);
-            Paint(ctx, pictures[i], data, height, colors, BlobTop + 32 - height / 2 - 16);
+            var (data, height) = Frame(ctx, anims, images, facing);
+            Paint(ctx, picture, data, height, colors, BlobTop + 32 - height / 2 - 16);
         }
 
         game.Functions.Call(ctx, "DestroySprite", blob);

@@ -23,6 +23,9 @@ internal sealed class CoursePreparation(Mod mod, ExpansionGame game) : IViewPrep
 
     private const string Kit = "course-kit.zip", Maps = "course-maps.json", WorkFolder = "building";
 
+    // One run of the builder: its input in the work folder, its output beside that folder, and the maps by their IDs
+    private sealed record Build(string Input, string Output, string[] Maps);
+
     // How far along the setup is once the maps are written, and once the last map is built
     private const double MapsWritten = 0.15, MapsBuilt = 0.95;
 
@@ -59,10 +62,11 @@ internal sealed class CoursePreparation(Mod mod, ExpansionGame game) : IViewPrep
 
             progress.Report(MapsWritten);
             string love = await LoveAsync(work, cancellation).ConfigureAwait(false);
-            await BuildAsync(love, work, "input", CourseFolder, maps.Keys, progress, cancellation).ConfigureAwait(false);
+            await BuildAsync(love, work, new Build("input", CourseFolder, [.. maps.Keys]), progress, cancellation).ConfigureAwait(false);
             if (forView)
             {
-                await BuildAsync(love, work, "input-underwater", $"{CourseFolder}/{BuiltCourse.UnderwaterFolder}", BuiltCourse.Underwater.Keys, new Progress<double>(), cancellation).ConfigureAwait(false);
+                var underwater = new Build("input-underwater", $"{CourseFolder}/{BuiltCourse.UnderwaterFolder}", [.. BuiltCourse.Underwater.Keys]);
+                await BuildAsync(love, work, underwater, new Progress<double>(), cancellation).ConfigureAwait(false);
             }
 
             finished = true;
@@ -100,16 +104,14 @@ internal sealed class CoursePreparation(Mod mod, ExpansionGame game) : IViewPrep
 
     // Runs love/main.lua on the maps. LÖVE's Lua opens files by the PC's own code page, so a player whose user name has other
     // letters needs it to run from the work folder, with every path given from there.
-    private static async Task BuildAsync(string love, string work, string input, string output, IEnumerable<string> maps, IProgress<double> progress,
-        CancellationToken cancellation)
+    private static async Task BuildAsync(string love, string work, Build build, IProgress<double> progress, CancellationToken cancellation)
     {
-        string[] ids = [.. maps];
         int built = 0;
-        await RunAsync("The course builder", love, work, ["love", "voxel-mod", input, "../" + output, .. ids], line =>
+        await RunAsync("The course builder", love, work, ["love", "voxel-mod", build.Input, "../" + build.Output, .. build.Maps], line =>
         {
             if (line.Contains(": built in ", StringComparison.Ordinal))
             {
-                progress.Report(MapsWritten + (MapsBuilt - MapsWritten) * ++built / ids.Length);
+                progress.Report(MapsWritten + (MapsBuilt - MapsWritten) * ++built / build.Maps.Length);
             }
         }, cancellation).ConfigureAwait(false);
     }
