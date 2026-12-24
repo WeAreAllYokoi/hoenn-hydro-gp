@@ -1,10 +1,9 @@
-// The race mod: it builds the 3D course on a player's PC, and gathers and runs the races on a game server. Part of the race mod,
-// CC BY-NC-SA 3.0 (LICENSE.md).
+// The race mod: it builds the 3D course on a player's PC, and gathers and runs the races and battle royales on a game server. Part of
+// the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
 
 using System.Runtime.CompilerServices;
 using ADMG101.ModApi;
 using ADMG101.ModApi.Godot;
-using ADMG101.ModApi.Servers;
 using ADMG101.ModApi.Views;
 using EmeraldExpansion.Mods.WaterRace.View;
 using EmeraldExpansion.Sdk;
@@ -12,8 +11,9 @@ using EmeraldExpansion.Sdk;
 namespace EmeraldExpansion.Mods.WaterRace;
 
 /// <summary>
-/// Provides the course's setup (<see cref="CoursePreparation"/>) and a game server's races (<see cref="RaceSignUps"/>). For
-/// development, with <c>WATER_RACE_TEST</c> set, L in the overworld writes the player's racer to the course's folder, for the viewer.
+/// Provides the course's setup (<see cref="CoursePreparation"/>) and a game server's races (<see cref="RaceMode"/>) and
+/// battle royales (<see cref="RoyaleMode"/>). For development, with <c>WATER_RACE_TEST</c> set, L in the overworld writes the player's
+/// racer to the course's folder, for the viewer.
 /// </summary>
 public sealed class WaterRaceMod : IMod
 {
@@ -25,16 +25,16 @@ public sealed class WaterRaceMod : IMod
         // The launcher builds the course with no game window open, so this is provided wherever the mod loads
         var preparation = new CoursePreparation(mod, game);
         mod.Provide<IViewPreparation>(preparation);
-        var races = new RaceSignUps(mod, game, new ServerCourse(mod, game, preparation));
-        mod.Provide<IServerMiniGamesUser>(races);
-        mod.Provide<IGameViewsUser>(races);
+        var course = new ServerCourse(mod, game, preparation);
+        _ = new RaceMode(mod, game, course);
+        _ = new RoyaleMode(mod, game, course);
         // Godot is there only in a player's game window
         if (AppDomain.CurrentDomain.GetAssemblies().Any(assembly => assembly.GetName().Name == "GodotSharp"))
         {
             ProvideView(mod);
         }
 
-        game.Functions.Require([.. RacerPicture.GameFunctions, .. RaceSignUps.GameFunctions]);
+        game.Functions.Require(RacerPicture.GameFunctions);
         if (Environment.GetEnvironmentVariable("WATER_RACE_TEST") is not null)
         {
             KeepRacer(mod, game);
@@ -43,7 +43,7 @@ public sealed class WaterRaceMod : IMod
 
     // Apart, so that a server never looks for Godot
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void ProvideView(Mod mod) => mod.Provide<IViewSceneSource>(RaceSignUps.View, new RaceViewSource(mod));
+    private static void ProvideView(Mod mod) => mod.Provide<IViewSceneSource>(RaceMode.View, new RaceViewSource(mod));
 
     // For the viewer's test drives, which draw every racer as this one
     private static void KeepRacer(Mod mod, ExpansionGame game)

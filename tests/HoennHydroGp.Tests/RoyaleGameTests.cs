@@ -12,14 +12,13 @@ public class RoyaleGameTests
     private const ushort Drift = BoatRace.KeyA | BoatRace.KeyB | BoatRace.KeyRight;
     private const RiderDoing Everything = (RiderDoing)1023;
 
-    private static readonly OpenSea Sea = new(Courses.Built.Walls, Courses.Read("course-maps.json"));
+    private static readonly RoyaleCourse Course = new(Courses.Built.Walls, Courses.Read("course-maps.json"), Courses.Read("ramps.json"));
     private static readonly IReadOnlyList<Ramp> Ramps = Ramp.Read(Courses.Read("ramps.json"), Courses.Built.Walls);
-    private static readonly (int, int, int, int) Area = (200, 560, 1700, 1860);
 
     private static (Royale Round, RoyaleGame Game) New(int riders, RoyaleSettings? settings = null, int seed = 1)
     {
-        var round = new Royale(Sea.IsWall, settings ?? new RoyaleSettings { CountdownFrames = 0 }, seed, Ramps, Courses.Built.Walls.IsWall);
-        return (round, new RoyaleGame(round, riders, Area));
+        var round = Course.Round(settings ?? new RoyaleSettings { CountdownFrames = 0 }, seed);
+        return (round, new RoyaleGame(round, riders, RoyaleCourse.Area));
     }
 
     [Fact]
@@ -78,10 +77,11 @@ public class RoyaleGameTests
     }
 
     [Fact]
-    public void FiftyRidersFitInAFrameWhateverHappens()
+    public void TheMostRidersFitInAFrameWhateverHappensAndHoweverTheServerIsSet()
     {
         // Everyone boosting and in the air at once, every ball held thrown, every pickup showing, every ramp down, and as many Electrode as may float
-        var settings = new RoyaleSettings();
+        var settings = RoyaleSettings.From(new ModSettings("max"));
+        Assert.Equal(50, settings.MaxRiders);
         Thing[] things =
         [
             .. Many(ThingKind.ThrownBall, settings.MaxRiders * settings.BallsHeld), .. Many(ThingKind.ThrownElectrode, settings.MostElectrodes),
@@ -90,7 +90,7 @@ public class RoyaleGameTests
         ];
         var frame = new RoyaleFrame(RacePhase.Racing, 0, 3000, (1000, 1000, 370), (1000, 1000, 310),
             [.. Enumerable.Range(0, settings.MaxRiders).Select(i => new RiderNow(false, 0, i, i, 359, Everything, -28, 0, 255, 60))],
-            things, [.. Enumerable.Range(0, 40).Select(ramp => (ramp, 300))]);
+            things, [.. Enumerable.Range(0, Ramps.Count).Select(ramp => (ramp, 300))]);
         var own = new RiderOwn(uint.MaxValue, 100, 2, 3, 1, 60, [.. Enumerable.Repeat(int.MinValue, BoatRace.SavedSize)]);
         byte[] sent = [.. frame.Pack(), .. RoyaleFrame.Pack(own, LeaveQuestion.Yes)];
         Assert.InRange(sent.Length, 1500, MostBytes);
@@ -99,6 +99,54 @@ public class RoyaleGameTests
         Assert.Equal(frame.Riders, read.Riders);
 
         static IEnumerable<Thing> Many(ThingKind kind, int count) => Enumerable.Repeat(new Thing(kind, 1000, 1000), count);
+    }
+
+    [Fact]
+    public void AServersOwnSettingsReachTheRound()
+    {
+        var chosen = RoyaleSettings.From(new ModSettings("default", ("royale-minutes", 13), ("circle-damage", 10), ("fewest-riders", 20), ("most-riders", 10)));
+        Assert.Equal(13 * 60 * 60, chosen.Stages.Sum(stage => stage.Frames));
+        Assert.Equal([0.2f, 0.4f, 0.6f, 1, 1.5f, 2.5f], chosen.Stages.Select(stage => MathF.Round(stage.DamagePerSecond, 3)));
+        Assert.Equal((20, 20), (chosen.MinRiders, chosen.MaxRiders));
+        var least = RoyaleSettings.From(new ModSettings("min"));
+        Assert.Equal((0, 0, 0, 0, 0), (least.RamDamage, least.BallDamage, least.ElectrodeDamage, least.RamCooldownFrames, least.DivesHeld));
+    }
+
+    [Theory]
+    [InlineData("min")]
+    [InlineData("max")]
+    public void ARoundEndsHoweverTheServerIsSet(string value)
+    {
+        // The most health to lose and to get back. With the rest at its least, damage outside the circle too, that's the slowest end there is
+        var settings = RoyaleSettings.From(new ModSettings(value, ("royale-minutes", 1), ("health", 1000), ("elimination-health", 1000)));
+        var (round, game) = New(16, settings);
+        var pilots = Enumerable.Range(0, 16).Select(i => new RoyalePilot(i)).ToArray();
+        var controls = new RoyaleControls[16];
+        int frames = 0;
+        for (; !game.IsOver && frames < 60 * 60 * 60; frames++)
+        {
+            foreach (var (i, pilot) in pilots.Index())
+            {
+                controls[i] = Press(controls[i], round.Riders[i].IsOut ? (ushort)0 : pilot.Keys(round, round.Riders[i]));
+            }
+
+            game.Step(controls);
+        }
+
+        Assert.True(game.IsOver, $"still {round.RidersLeft} riders after {frames / 3600} minutes");
+    }
+
+    [Fact]
+    public void ARoundHasTheCoursesRampsAndItsCircleStartsAmongTheIslands()
+    {
+        for (int seed = 0; seed < 40; seed++)
+        {
+            var (round, _) = New(16, seed: seed);
+            Assert.Equal(Ramps.Count, round.Ramps.Count);
+            Assert.False(Courses.Built.Walls.IsWall((int)round.Circle.X, (int)round.Circle.Y));
+        }
+
+        Assert.Empty(new RoyaleCourse(Courses.Built.Walls, Courses.Read("course-maps.json"), null).Round(new RoyaleSettings(), 1).Ramps);
     }
 
     [Fact]
@@ -138,6 +186,14 @@ public class RoyaleGameTests
         // Only the count fires one, not the key among those held
         game.Step([default, default(RoyaleControls) with { Held = BoatRace.KeyA | BoatRace.KeyBoost }]);
         Assert.Equal(2, round.Riders[1].Boat.Boosts);
+    }
+
+    [Fact]
+    public void AServersDefaultSettingsAreTheRoundsOwn()
+    {
+        var (own, chosen) = (new RoyaleSettings(), RoyaleSettings.From(new ModSettings("default")));
+        Assert.Equal(own.Stages, chosen.Stages);
+        Assert.Equal(own, chosen with { Stages = own.Stages });
     }
 
     [Fact]

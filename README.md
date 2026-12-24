@@ -13,10 +13,10 @@ another build of the game or another version of the mod.
 This is a prototype for romhackers to learn from: a mini-game of your own, run by a game server, with a 3D view made from the
 player's own game. Start with `src/HoennHydroGp/WaterRaceMod.cs`, which is short. From there:
 
-- **Gather players for a round.** `RaceSignUps.cs` adds RACE to the [Start menu](https://github.com/WeAreAllYokoi/eesdk/blob/main/wiki/Start-menu.md)
-  and lets the server call players once enough are waiting.
+- **Gather players for a round.** `RaceMode.cs` adds RACE to the Start menu as a [mini-game](https://github.com/WeAreAllYokoi/eesdk/blob/main/wiki/Mini-games.md)
+  of the SDK, which signs players up, calls them once enough are waiting and holds their games still while they race.
 - **Run one game for everyone.** `SharedRace.cs` runs the whole race and knows nothing of the server or the running game, so it
-  can be tested alone. `RaceRound.cs` connects it to the server.
+  can be tested alone. `RaceGame.cs` connects it to the server.
 - **Do long work before the game opens.** `CoursePreparation.cs` builds the course while the launcher sets up the server's mods.
 - **Draw the mini-game in 3D.** `View/RaceScene.cs` is what a player's game window draws, and `RaceWire.cs` is what the server tells
   it. `RacePrediction.cs` moves the player's own boat before the server answers.
@@ -29,14 +29,14 @@ It runs on our numbered builds of Emerald Expansion, build 47 now, and not on a 
 
 ### Not there yet
 
-- The battle royale runs only in the viewer, against stand-ins.
+- A server runs the battle royale, but a player's window can't draw it yet. The viewer plays it against stand-ins.
 
 The mod is [CC BY-NC-SA 3.0](LICENSE.md), as the game it's ported from is: credit its authors, don't use it commercially, and
 share what you build from it under the same licence. The folders in `third_party/` keep their own.
 
 ## What's here
 
-- `src/HoennHydroGp/`: the race mod (the Infinite Turbo Boat port, the race a server runs, its sign-ups, the view a
+- `src/HoennHydroGp/`: the race mod (the Infinite Turbo Boat port, the race and the battle royale a server runs, the view a
   player's game window draws (`View/`), and the setup that builds the course).
 - `src/CourseBuilder/`: the part of the mod that builds the course. C# writes the race's maps and tile pictures from the player's
   game, LÖVE 11.5 runs the voxel mod's builder on them (`love/`), and the result is one mesh file per layer and map, plus where the
@@ -94,16 +94,37 @@ columns, in the order of the last race's results. After 3, 2, 1 they pass the ri
 in it has finished, or after four minutes. Leaving takes a racer out, and one whose connection drops can come back.
 
 A server builds the course each time it starts, as a player's PC does at setup, and keeps only its walls. That adds several
-seconds to the start. If it fails, the server's log says why and the Start menu has no RACE.
+seconds to the start. If it fails, the server's log says why and the Start menu has neither RACE nor ROYALE.
 
 The server's owner sets these in `settings/water-race.ini`, which the server writes when it first runs with the mod:
 
 | Setting | Default | What it does |
 |---|---|---|
+| Races | On | Whether players can sign up for races. |
 | Fewest racers | 2 | A race can start with this many, from 2 to 16. If it is more than Most racers, it counts for both. |
 | Most racers | 8 | A race starts at once when this many are waiting, up to 16. |
 | Wait for more | 60 | How many seconds a race waits for more, counted from when the fewest are waiting. |
 | Time to be free | 10 | How many seconds a race waits for a player who is in a battle or a menu. Then it starts without them, if enough others are ready, and they wait for the next. |
+
+The battle royale, ROYALE in the Start menu, is off until the owner turns it on in the same file. It uses Wait for more and Time to be
+free too, and these:
+
+| Setting | Default | What it does |
+|---|---|---|
+| Battle royale | Off | Whether players can sign up for battle royales. |
+| Fewest riders | 16 | A battle royale can start with this many, from 2 to 50. If it is more than Most riders, it counts for both. |
+| Most riders | 50 | A battle royale starts at once when this many are waiting, up to 50. |
+| Ramps | On | Whether the sea has ramps. |
+| Battle royale's length | 5 | How many minutes the circle takes to close, from 1 to 15. |
+| Damage outside the circle | 100 | In percent of the usual, from 10 to 500. The usual starts at 2 health a second and ends at 25. |
+| Health | 100 | What a rider starts with, from 1 to 1,000. |
+| Health for an elimination | 25 | What a rider gets back for putting another out, up to 1,000, but never more than they started with. |
+| Ram's damage | 15 | The health a ram takes, up to 1,000. |
+| Ram's wait | 1.5 | How many seconds from one ram to the next, up to 30. |
+| Poké Ball's damage | 10 | The health a thrown Poké Ball takes, up to 1,000. |
+| Electrode's damage | 5 | The health a thrown Electrode takes, up to 1,000. |
+| Dives held | 2 | The most dives a rider can hold, up to 5. |
+| Dives, Poké Balls, Electrode and Boosts on the sea | 10, 16, 3 and 8 | How many of each can float there at once, besides thrown ones: up to 18, 24, 6 and 14. |
 
 For testing, `RACE_SECONDS=<whole seconds>` in the server's environment makes races shorter than their four minutes, and
 `RACE_STAND_INS=<racers>` (up to 16) fills each race up to that many with stand-ins, which drive the players' boats too.

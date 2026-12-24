@@ -17,8 +17,6 @@ public partial class RoyaleView : Node3D
     // The race's course corner in course-maps.json's blocks (as viewer/Race.cs), and 2 course units to a race pixel
     private const int CourseX = 480, CourseY = 60;
     private const float UnitScale = 2f;
-    // The arena's middle is picked inside the islands course's area (race pixels): Mossdeep's south shore to Pacifidlog
-    private static readonly (int, int, int, int) ArenaArea = (200, 560, 1700, 1860);
     // The chase camera: distance behind, degrees down, how far ahead it looks, field of view (Race.cs's cameras 2 and 3)
     private static readonly (float Back, float Down, float Ahead, float Fov)[] Chase = [(140, 30, 40, 60), (260, 45, 80, 55)];
 
@@ -79,7 +77,7 @@ public partial class RoyaleView : Node3D
             StartBoosts = 2,
         };
         _round = new Royale(_sea.IsWall, settings, seed, ramps, walls.IsWall);
-        _round.Start(riders, ArenaArea);
+        _round.Start(riders, RoyaleCourse.Area);
         GD.Print($"battle royale: {riders} riders, seed {seed}, circle at block ({(int)_round.Circle.X >> 3}, {(int)_round.Circle.Y >> 3})");
         if (OS.GetEnvironment("ROYALE_PADLOG") != "")
             foreach (int pad in Input.GetConnectedJoypads()) GD.Print($"controller {pad}: {Input.GetJoyName(pad)} ({Input.GetJoyGuid(pad)})");
