@@ -107,7 +107,7 @@ internal sealed class Jump
 {
     // The least speed it goes at, in pixels a frame; how much higher than the ramp's end it flies, and that for each pixel of its way
     // through the air, since a long jump is over more; and how fast the boat turns the ramp's way, in degrees a frame
-    private const float LeastSpeed = 2.5f, LeastPeak = 10, PeakPerPixel = 0.1f;
+    private const float LeastSpeed = 3, LeastPeak = 10, PeakPerPixel = 0.1f;
     private const int Turn = 6;
 
     // Frames a boat that gets on part way up takes to be lifted to the slope

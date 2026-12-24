@@ -14,7 +14,8 @@
     <EmbeddedResource Include="..\..\src\CourseBuilder\rings.json" LogicalName="rings.json" />
     <EmbeddedResource Include="..\..\src\CourseBuilder\ramps.json" LogicalName="ramps.json" />
     <EmbeddedResource Include="..\..\src\CourseBuilder\course-maps.json" LogicalName="course-maps.json" />
-    <PackageReference Include="ADMG101.ModApi" Version="0.1.22" />
+    <PackageReference Include="ADMG101.ModApi" Version="0.1.23" />
+    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.22" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />

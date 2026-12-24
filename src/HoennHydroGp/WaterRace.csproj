@@ -31,10 +31,10 @@
     <Compile Include="..\CourseBuilder\*.cs" LinkBase="CourseBuilder" />
     <None Include="mod.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- For compiling only: the game provides these -->
-    <PackageReference Include="ADMG101.ModApi" Version="0.1.22" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="ADMG101.ModApi" Version="0.1.23" PrivateAssets="all" ExcludeAssets="runtime" />
     <PackageReference Include="ADMG101.ModApi.Godot" Version="0.1.0" PrivateAssets="all" ExcludeAssets="runtime" />
     <PackageReference Include="GodotSharp" Version="4.7.2" PrivateAssets="all" ExcludeAssets="runtime" />
-    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.17" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.22" PrivateAssets="all" ExcludeAssets="runtime" />
   </ItemGroup>
 
   <!-- Downloaded to a folder of its own and moved once it's checked, so a download cut short isn't taken for the whole file -->

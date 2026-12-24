@@ -45,8 +45,8 @@ internal sealed partial class Royale
                 // the one doing more of the closing (a moves towards b at va, b towards a at -vb), or on both when they do the same
                 if (va - vb > 0.3f && !ram)
                 {
-                    if (va >= -vb) Hit(b, a.Id, 0);
-                    if (-vb >= va) Hit(a, b.Id, 0);
+                    if (va >= -vb) Bumped(b, a.Id, va - vb);
+                    if (-vb >= va) Bumped(a, b.Id, va - vb);
                 }
             }
         }
@@ -60,15 +60,18 @@ internal sealed partial class Royale
         Events.Add($"rider {rammer.Id} rams rider {hit.Id}");
     }
 
+    private void Bumped(RoyaleRider r, int by, float closing)
+    {
+        (r.LastHitBy, r.LastHitFrame) = (by, Frame);
+        if (closing >= Settings.BumpStops) r.Boat.LoseRunUp();
+    }
+
     private void Hit(RoyaleRider r, int by, int damage)
     {
-        r.LastHitBy = by;
-        r.LastHitFrame = Frame;
-        if (damage > 0)
-        {
-            r.Health -= damage;
-            r.HitFrames = 0;
-        }
+        (r.LastHitBy, r.LastHitFrame) = (by, Frame);
+        r.Health -= damage;
+        r.HitFrames = 0;
+        r.Boat.LoseRunUp();
     }
 
     // Dives, Poké Balls and boosts are the shared items' to take; Electrode is the battle royale's own
@@ -106,9 +109,7 @@ internal sealed partial class Royale
                 float dx = x - e.X, dy = y - e.Y, d = MathF.Sqrt(dx * dx + dy * dy);
                 if (d >= ElectrodeReach) continue;
                 r.SlowFrames = Settings.SlowFrames;
-                r.Health -= Settings.ElectrodeDamage;
-                r.HitFrames = 0;
-                (r.LastHitBy, r.LastHitFrame) = (e.Thrower, Frame);
+                Hit(r, e.Thrower, Settings.ElectrodeDamage);
                 float ux = d < 0.01f ? 1 : dx / d, uy = d < 0.01f ? 0 : dy / d;
                 r.Boat.Velocity = new Vec((int)(ux * 256), 0, (int)(uy * 256));
                 e.Done = true;

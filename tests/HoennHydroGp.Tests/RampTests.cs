@@ -94,7 +94,8 @@ public class RampTests
             Assert.Equal((1008, 900), boat.Position);
             Assert.InRange(heights.Max(), 15, 30);
             Assert.Equal(0, jump.Height);
-            Assert.InRange(heights.Count, 20, 45);
+            // The slowest, at 3 pixels a frame, takes 33
+            Assert.InRange(heights.Count, 20, 35);
             Assert.All(heights.Zip(heights.Skip(1)), pair => Assert.True(MathF.Abs(pair.First - pair.Second) < 6));
         }
     }
@@ -306,6 +307,170 @@ public class RampTests
             Assert.Contains(log, line => line.EndsWith("lands", StringComparison.Ordinal));
             return string.Join('\n', log);
         }
+    }
+
+    // A rider at top speed, with what the engine has built up; the boat's top speed without it is 1.5
+    private static void RunUp(Royale round, int rider)
+    {
+        var keys = new ushort[round.Riders.Count];
+        keys[rider] = BoatRace.KeyA;
+        for (int frame = 0; frame < 400; frame++)
+        {
+            round.Step(keys);
+        }
+
+        Assert.InRange(Speed(round.Riders[rider]), 2.4f, 2.8f);
+    }
+
+    private static float Speed(RoyaleRider rider) => MathF.Sqrt(rider.Boat.Velocity.SquaredLength / 256f);
+
+    // Whether a rider still has their built-up speed after driving on for a second and a half
+    private static bool KeepsSpeed(Royale round, int rider)
+    {
+        var keys = new ushort[round.Riders.Count];
+        keys[rider] = BoatRace.KeyA;
+        for (int frame = 0; frame < 90; frame++)
+        {
+            round.Step(keys);
+        }
+
+        return Speed(round.Riders[rider]) > 2.2f;
+    }
+
+    [Fact]
+    public void ARamCatchesARiderAtTopSpeedAndTakesTheirSpeed()
+    {
+        var round = Round(2, []);
+        RunUp(round, 0);
+        var (ahead, behind) = (round.Riders[0], round.Riders[1]);
+        var (x, y) = ahead.At;
+        Put(behind, x, y + 45, 0, 2.6f);
+        for (int frame = 0; frame < round.Settings.RamFrames && ahead.Health == round.Settings.Health; frame++)
+        {
+            round.Step([BoatRace.KeyA, (ushort)(BoatRace.KeyA | (frame == 0 ? Royale.KeyRam : 0))]);
+        }
+
+        Assert.Equal(round.Settings.Health - round.Settings.RamDamage, ahead.Health);
+        Put(behind, 4000, 4000, 0, 0);
+        Assert.False(KeepsSpeed(round, 0));
+    }
+
+    [Fact]
+    public void ABallReachesABoostedRiderAndTakesTheirSpeed()
+    {
+        var round = Round(2, []);
+        RunUp(round, 0);
+        var (ahead, thrower) = (round.Riders[0], round.Riders[1]);
+        ahead.Boat.AddBoost();
+        thrower.Balls = 1;
+        var (x, y) = ahead.At;
+        Put(thrower, x, y + 100, 0, 0);
+        round.Step([BoatRace.KeyA | BoatRace.KeyBoost, Royale.KeyThrow]);
+        Assert.True(thrower.ThrewNow);
+        // In a second and a half: a slower ball would only catch up long after the boost
+        for (int frame = 0; frame < 90 && ahead.Health == round.Settings.Health; frame++)
+        {
+            round.Step([BoatRace.KeyA, 0]);
+            Assert.False(thrower.ThrewNow);
+        }
+
+        Assert.Equal(round.Settings.Health - round.Settings.BallDamage, ahead.Health);
+        Assert.False(KeepsSpeed(round, 0));
+    }
+
+    [Fact]
+    public void AnElectrodeLandsAheadOfABoostedThrowerAndTakesTheSpeedOfWhoeverRunsIntoIt()
+    {
+        var round = Round(2, []);
+        for (int frame = 0; frame < 400; frame++)
+        {
+            round.Step([BoatRace.KeyA, BoatRace.KeyA]);
+        }
+
+        var (thrower, next) = (round.Riders[0], round.Riders[1]);
+        thrower.Boat.AddBoost();
+        thrower.Electrodes = 1;
+        round.Step([BoatRace.KeyA | BoatRace.KeyBoost | Royale.KeyElectrode, BoatRace.KeyA]);
+        while (round.Electrodes[0].Flying)
+        {
+            round.Step([BoatRace.KeyA, BoatRace.KeyA]);
+        }
+
+        var electrode = round.Electrodes[0];
+        Assert.InRange(thrower.At.Y - electrode.Y, 10, 60);
+        next.Boat.Ship = new Vec((int)(electrode.X * 256), 0, (int)((electrode.Y + 40) * 256));
+        for (int frame = 0; frame < 60 && next.Health == round.Settings.Health; frame++)
+        {
+            round.Step([BoatRace.KeyA, BoatRace.KeyA]);
+        }
+
+        Assert.Equal(round.Settings.Health - round.Settings.ElectrodeDamage, next.Health);
+        Assert.Empty(round.Electrodes);
+        // Out of the way of the rider it stopped. Once the slowing is over, one who still had their built-up speed would be back to 2.5
+        Put(thrower, 4000, 4000, 0, 0);
+        for (int frame = 0; frame < 220; frame++)
+        {
+            round.Step([0, BoatRace.KeyA]);
+        }
+
+        Assert.InRange(Speed(next), 1.5f, 2.4f);
+    }
+
+    [Fact]
+    public void ARiderWhoDriftsOntoARampDoesNotDriftAsTheyLand()
+    {
+        var round = Round(1, [North]);
+        var rider = round.Riders[0];
+        Put(rider, 1000, 1010, 0, 2.6f);
+        while (rider.Jump is null)
+        {
+            round.Step([BoatRace.KeyA | BoatRace.KeyB | BoatRace.KeyRight]);
+        }
+
+        Assert.True(rider.Boat.IsDrifting);
+        while (rider.Jump is not null)
+        {
+            Assert.False(rider.IsDrifting);
+            round.Step([0]);
+        }
+
+        Assert.False(rider.IsDrifting);
+        round.Step([0]);
+        Assert.False(rider.IsDrifting);
+    }
+
+    [Theory]
+    [InlineData(4f, false)]
+    [InlineData(3.1f, true)]
+    public void ABumpFromBehindTakesARidersSpeedAndABrushDoesNot(float speed, bool isKept)
+    {
+        var round = Round(2, []);
+        RunUp(round, 0);
+        var (x, y) = round.Riders[0].At;
+        Put(round.Riders[1], x, y + 9, 0, speed);
+        round.Step([BoatRace.KeyA, 0]);
+        Assert.Equal(1, round.Riders[0].LastHitBy);
+        Put(round.Riders[1], 4000, 4000, 0, 0);
+        Assert.Equal(isKept, KeepsSpeed(round, 0));
+    }
+
+    [Fact]
+    public void ARamWhileDriftingGoesForItsTarget()
+    {
+        var round = Round(2, []);
+        RunUp(round, 1);
+        var (target, rammer) = (round.Riders[0], round.Riders[1]);
+        var (x, y) = rammer.At;
+        Put(target, x + 20, y - 40, 0, 0);
+        ushort drift = BoatRace.KeyA | BoatRace.KeyB | BoatRace.KeyRight;
+        round.Step([0, (ushort)(drift | Royale.KeyRam)]);
+        Assert.True(rammer.IsDrifting);
+        for (int frame = 0; frame < round.Settings.RamFrames && target.Health == round.Settings.Health; frame++)
+        {
+            round.Step([0, drift]);
+        }
+
+        Assert.Equal(round.Settings.Health - round.Settings.RamDamage, target.Health);
     }
 
     private static Royale Round(int riders, IReadOnlyList<Ramp> ramps)

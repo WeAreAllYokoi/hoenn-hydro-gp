@@ -59,9 +59,14 @@ internal sealed record RoyaleSettings
     public int ElectrodePickups { get; init; } = 3;
     public int ElectrodesHeld { get; init; } = 1;
 
-    /// <summary>A thrown Electrode flies this fast (pixels a frame) for this long, then floats where it lands.</summary>
-    public float ElectrodeSpeed { get; init; } = 3f;
+    /// <summary>A thrown Electrode flies this fast (pixels a frame) for this long, then floats where it lands: ahead of a thrower at
+    /// their top speed.</summary>
+    public float ElectrodeSpeed { get; init; } = 4f;
     public int ElectrodeFlightFrames { get; init; } = 40;
+
+    /// <summary>The most thrown Electrode on the sea at once: with one more, the oldest goes. They float until someone hits them, and every one
+    /// takes room in the frame the riders' PCs are sent (RoyaleWire.cs).</summary>
+    public int MostElectrodes { get; init; } = 90;
 
     /// <summary>A pickup shows for this long, then goes; gone (taken or timed out), it comes back this long after, somewhere
     /// inside the circle.</summary>
@@ -81,26 +86,30 @@ internal sealed record RoyaleSettings
     public int StartBoosts { get; init; }
 
     /// <summary>
-    /// A ram: a charge for 0.4 seconds at RamSpeed pixels a frame (riders top out at 1.5), turning up to RamTurn degrees a
-    /// frame towards the rider rammed at, then a wait before the next. A ram that hits shoves the rider RamShove pixels a
-    /// frame.
+    /// A ram: a charge for 0.4 seconds at RamSpeed pixels a frame (riders top out at 2.6, 3.9 with a boost and 5.2 with the turbo),
+    /// turning up to RamTurn degrees a frame towards the rider rammed at, then a wait before the next. A ram that hits shoves the
+    /// rider RamShove pixels a frame.
     /// </summary>
     public int RamFrames { get; init; } = 24;
     public int RamCooldownFrames { get; init; } = 90;
-    public float RamSpeed { get; init; } = 3.5f;
-    public int RamTurn { get; init; } = 6;
+    public float RamSpeed { get; init; } = 4.6f;
+    public int RamTurn { get; init; } = 8;
     public float RamShove { get; init; } = 6f;
 
     /// <summary>How much harder than an even bump a rider is pushed by one going faster, 1 for no harder.</summary>
     public float BumpPush { get; init; } = 1.5f;
 
+    /// <summary>A bump at least this fast, in pixels a frame, takes the speed the pushed rider's engine has built up, as a ram, a ball or
+    /// Electrode does. Riders side by side only brush.</summary>
+    public float BumpStops { get; init; } = 1f;
+
     /// <summary>Electrode slows a rider for this long, keeping this much of their speed each frame, out of 256.</summary>
     public int SlowFrames { get; init; } = 90;
     public int SlowDrag { get; init; } = 240;
 
-    /// <summary>How far a throw reaches, and the ball's speed in pixels a frame (riders top out at 1.5).</summary>
+    /// <summary>How far a throw reaches, and the ball's speed in pixels a frame: past a boosted rider's, though not the turbo's, as the race's is.</summary>
     public int ThrowRange { get; init; } = 160;
-    public float BallSpeed { get; init; } = 3.5f;
+    public float BallSpeed { get; init; } = 5f;
     public int BallLifeFrames { get; init; } = 4 * 60;
 
     /// <summary>The shared items' numbers from these (a diver doesn't slow in the battle royale).</summary>
@@ -128,7 +137,19 @@ internal sealed class RoyaleRider(int id, BoatRace boat) : ItemRider(id, boat)
     /// <summary>The place a rider finished in (1 for the winner), or 0 while still in.</summary>
     public int Place;
 
+    /// <summary>Whether they threw a Poké Ball or Electrode in the last frame.</summary>
+    public bool ThrewNow;
+
+    /// <summary>Whether they came down from a jump in the last frame; the boat itself moves again from the next.</summary>
+    public bool LandedNow;
+
     public bool IsRamming => RammingFrames > 0;
+
+    /// <summary>Whether they drift, and whether they hit a shore in the last frame fast enough to splash; neither in a jump, where the boat waits.</summary>
+    public bool IsDrifting => Boat.IsDrifting && !IsJumping;
+    public bool BumpedNow => Boat.Bump > SharedRace.LeastSplash && !IsJumping;
+
+    private bool IsJumping => Jump is not null || LandedNow;
 }
 
 /// <summary>A thrown Electrode: flying from the thrower, then floating as a trap until it hits a rider.</summary>
