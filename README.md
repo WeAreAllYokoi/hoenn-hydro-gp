@@ -24,8 +24,6 @@ player's own game. Start with `src/HoennHydroGp/WaterRaceMod.cs`, which is short
 
 It runs on our numbered builds of Emerald Expansion, build 47 now, and not on a hack you build yourself, which
 [needs its own SDK](https://github.com/WeAreAllYokoi/pokeemerald-expansion#an-sdk-for-your-own-hack).
-ADMG-101 and the packages it builds against aren't public yet, so for now you can read the code but not build or
-run it.
 
 ### Not there yet
 
@@ -48,7 +46,7 @@ share what you build from it under the same licence. The folders in `third_party
 ## Building the mod
 
 The mod builds against three packages, `ADMG101.ModApi`, `ADMG101.ModApi.Godot` and `EmeraldExpansion.Sdk`, from the ADMG-101
-organization's GitHub Packages, which is private until release, and against `GodotSharp` from nuget.org. Set `ADMG_PACKAGES_USER` to a GitHub user name that can read them and
+organization's GitHub Packages, and against `GodotSharp` from nuget.org. Set `ADMG_PACKAGES_USER` to a GitHub user name that can read them and
 `ADMG_PACKAGES_TOKEN` to a personal access token (classic) of theirs with the `read:packages` scope. Then
 
 ```text

@@ -12,7 +12,7 @@
   "short_description": "Boat races across Hoenn's sea. Based on Infinite Turbo Boat, CC BY-NC-SA 3.0.",
   "description": "Boat races across Hoenn's sea. Based on Infinite Turbo Boat, CC BY-NC-SA 3.0.",
   "dependencies": [
-    "emerald-expansion-sdk:^0.2.17"
+    "emerald-expansion-sdk:^0.2.22"
   ],
   "config_schema": {
     "options": [

@@ -87,6 +87,13 @@ internal sealed partial class Royale
     public int RidersLeft => _riders.Count(r => !r.IsOut);
     public bool IsOver => RidersLeft <= 1;
 
+    /// <summary>Takes a rider out of the round. One still in it gets no place; one already out keeps theirs.</summary>
+    public void Leave(int rider)
+    {
+        _riders[rider].IsOut = true;
+        CrownLast();
+    }
+
     /// <summary>Things that happened this frame, for the log and the view.</summary>
     public List<string> Events { get; } = [];
 
@@ -170,6 +177,7 @@ internal sealed partial class Royale
         for (int i = 0; i < _sunk.Length; i++) _sunk[i] = Math.Max(0, _sunk[i] - 1);
         foreach (var r in _riders)
         {
+            r.ThrewNow = r.LandedNow = false;
             if (r.IsOut) continue;
             ushort k = keys[r.Id];
             ushort pressed = (ushort)(k & ~_held[r.Id]);
@@ -224,7 +232,7 @@ internal sealed partial class Royale
     {
         Timers(r);
         if (r.Jump?.Step(r.Boat) != false) return;
-        r.Jump = null;
+        (r.Jump, r.LandedNow) = (null, true);
         // Away from whoever was behind
         r.Boat.BoostFree();
         Events.Add($"rider {r.Id} lands");
@@ -259,14 +267,16 @@ internal sealed partial class Royale
         {
             // It leaves from just ahead of the thrower, so it's seen leaving in front of them
             r.Electrodes--;
+            r.ThrewNow = true;
             var (x, y) = r.At;
             var (fx, fy) = Forward(r.Boat);
             // Thrown against a shore, it starts from the thrower instead, so it never lands where no one can reach it
             var (ex, ey) = _isWall((int)(x + fx * 12), (int)(y + fy * 12)) ? (x, y) : (x + fx * 12, y + fy * 12);
             _electrodes.Add(new ThrownElectrode(r.Id, ex, ey, fx, fy));
+            if (_electrodes.Count > Settings.MostElectrodes) _electrodes.RemoveAt(0);
             Events.Add($"rider {r.Id} throws Electrode");
         }
-        if ((pressed & KeyThrow) != 0) _items.Throw(r, _riders, straight: false);
+        if ((pressed & KeyThrow) != 0) r.ThrewNow |= _items.Throw(r, _riders, straight: false);
     }
 
     // A ram turns the rider towards their target (if they had one and it's still in and above water), up to RamTurn degrees
@@ -412,14 +422,15 @@ internal sealed partial class Royale
                 }
             }
         }
-        if (RidersLeft == 1)
-        {
-            var winner = _riders.First(r => !r.IsOut);
-            if (winner.Place == 0)
-            {
-                winner.Place = 1;
-                Events.Add($"rider {winner.Id} wins");
-            }
-        }
+        CrownLast();
+    }
+
+    private void CrownLast()
+    {
+        if (RidersLeft != 1) return;
+        var winner = _riders.First(r => !r.IsOut);
+        if (winner.Place != 0) return;
+        winner.Place = 1;
+        Events.Add($"rider {winner.Id} wins");
     }
 }

@@ -225,10 +225,11 @@ public partial class RoyaleView : Node3D
     {
         if (_round is null || _cam is null || _hud is null || _edge is null || _outside is null) return;
         PlaceRamps(_round);
+        // The camera first: riders show the side it sees them from
+        PlaceEdgeAndCamera(_round, _edge, _cam);
         PlaceRiders(_round);
         PlacePickups(_round);
         PlaceThrown(_round);
-        PlaceEdgeAndCamera(_round, _edge, _cam);
         ShowHud(_round, _hud, _outside);
     }
 
@@ -258,7 +259,9 @@ public partial class RoyaleView : Node3D
             var b = r.Boat;
             _riders[i].Place(World(b.Ship) + Vector3.Up * Height(r), new Vector3(fx, 0, fy), _frame + i * 5,
                 new RiderState(!r.IsOut, r.IsDiving, b.SpinFrames, b.SafeFrames, b.Hits, false,
-                    b.Fired && r.Jump is null, b.Turbo, b.BoostFrames, hit, IsStill: r.Jump is not null));
+                    b.Fired && r.Jump is null, b.Turbo, b.BoostFrames, hit, IsStill: r.Jump is not null,
+                    Lean: r.Jump is null ? b.AngleOffset : 0, Threw: r.ThrewNow, Bumped: r.BumpedNow, Drifting: r.IsDrifting,
+                    DriftCharge: r.IsDrifting && !r.IsDiving ? b.DriftCharge : 0));
             while (_shadows.Count <= i)
             {
                 var shadow = RoyaleModels.Shadow();
