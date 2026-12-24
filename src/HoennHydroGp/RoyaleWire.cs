@@ -1,5 +1,5 @@
 // What a game server tells a player's PC about every frame of the battle royale. Fifty riders have to fit in one frame of a view
-// (IGameViews.MaxState, 2,048 bytes) whatever they all do with the default settings, so a rider costs 8 bytes, and more only
+// (IGameViews.MaxState, 2,048 bytes) whatever they all do and however the server is set, so a rider costs 8 bytes, and more only
 // while something happens to them.
 // Part of the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
 

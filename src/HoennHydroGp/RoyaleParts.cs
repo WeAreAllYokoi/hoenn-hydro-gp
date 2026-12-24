@@ -1,11 +1,12 @@
 // The battle royale's settings and the things in a round: riders and thrown Electrode (pickups and Poké Balls are the
 // shared items, in Items.cs). The round itself is in Royale.cs.
 
+using ADMG101.ModApi;
+
 namespace EmeraldExpansion.Mods.WaterRace;
 
 /// <summary>
-/// A round's riders, health, damage, timings, pickups and the circle's stages. Each becomes a server owner setting; these
-/// are the defaults.
+/// A round's riders, health, damage, timings, pickups and the circle's stages. A server's owner sets those that <see cref="From"/> reads.
 /// </summary>
 internal sealed record RoyaleSettings
 {
@@ -112,11 +113,45 @@ internal sealed record RoyaleSettings
     public float BallSpeed { get; init; } = 5f;
     public int BallLifeFrames { get; init; } = 4 * 60;
 
+    /// <summary>The settings a server's owner chose in the mod's (mod.json), and the defaults for the rest.</summary>
+    public static RoyaleSettings From(IModSettings chosen)
+    {
+        var usual = new RoyaleSettings();
+        int fewest = Whole("fewest-riders");
+        float length = (float)(chosen.GetNumber("royale-minutes") * 60 * 60 / usual.Stages.Sum(stage => stage.Frames));
+        float harm = (float)chosen.GetNumber("circle-damage") / 100;
+        return usual with
+        {
+            MinRiders = fewest,
+            MaxRiders = Math.Max(fewest, Whole("most-riders")),
+            Stages =
+            [
+                .. usual.Stages.Select(stage => stage with
+                {
+                    Frames = (int)MathF.Round(stage.Frames * length), DamagePerSecond = stage.DamagePerSecond * harm,
+                }),
+            ],
+            Health = Whole("health"),
+            EliminationHealth = Whole("elimination-health"),
+            RamDamage = Whole("ram-damage"),
+            BallDamage = Whole("ball-damage"),
+            ElectrodeDamage = Whole("electrode-damage"),
+            RamCooldownFrames = (int)(chosen.GetNumber("ram-wait") * 60),
+            DivesHeld = Whole("dives-held"),
+            DivePickups = Whole("dive-pickups"),
+            BallPickups = Whole("ball-pickups"),
+            ElectrodePickups = Whole("electrode-pickups"),
+            BoostPickups = Whole("boost-pickups"),
+        };
+
+        int Whole(string id) => (int)chosen.GetNumber(id);
+    }
+
     /// <summary>The shared items' numbers from these (a diver doesn't slow in the battle royale).</summary>
     public ItemRules ItemRules => new(DivesHeld, BallsHeld, DiveFrames, 256, ThrowRange, BallSpeed, BallLifeFrames);
 }
 
-internal readonly record struct CircleStage(int Frames, int Radius, int DamagePerSecond, bool CrossesLand);
+internal readonly record struct CircleStage(int Frames, int Radius, float DamagePerSecond, bool CrossesLand);
 
 /// <summary>One rider in a round: the shared items' rider (boat, dives, Poké Balls) with the battle royale's own parts.</summary>
 internal sealed class RoyaleRider(int id, BoatRace boat) : ItemRider(id, boat)

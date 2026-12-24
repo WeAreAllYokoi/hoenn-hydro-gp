@@ -12,10 +12,12 @@
   "short_description": "Boat races across Hoenn's sea. Based on Infinite Turbo Boat, CC BY-NC-SA 3.0.",
   "description": "Boat races across Hoenn's sea. Based on Infinite Turbo Boat, CC BY-NC-SA 3.0.",
   "dependencies": [
-    "emerald-expansion-sdk:^0.2.22"
+    "emerald-expansion-sdk:^0.2.27"
   ],
   "config_schema": {
     "options": [
+      { "id": "races", "name": "Races", "type": "Enum", "options": ["Off", "On"], "default": "On",
+        "description": "Whether players can sign up for races." },
       { "id": "fewest-racers", "name": "Fewest racers", "type": "Number", "min": 2, "max": 16, "step": 1, "default": 2,
         "description": "A race can start with this many." },
       { "id": "most-racers", "name": "Most racers", "type": "Number", "min": 2, "max": 16, "step": 1, "default": 8,
@@ -23,7 +25,41 @@
       { "id": "wait-for-more", "name": "Wait for more", "type": "Number", "min": 0, "max": 600, "step": 1, "default": 60,
         "description": "Seconds, counted from when the fewest are waiting." },
       { "id": "time-to-be-free", "name": "Time to be free", "type": "Number", "min": 1, "max": 120, "step": 1, "default": 10,
-        "description": "Seconds a race waits for someone in a battle or a menu." }
+        "description": "Seconds a race or battle royale waits for someone in a battle or a menu." },
+      { "id": "royale", "name": "Battle royale", "type": "Enum", "options": ["Off", "On"], "default": "Off",
+        "description": "Whether players can sign up for battle royales." },
+      { "id": "fewest-riders", "name": "Fewest riders", "type": "Number", "min": 2, "max": 50, "step": 1, "default": 16,
+        "description": "A battle royale can start with this many." },
+      { "id": "most-riders", "name": "Most riders", "type": "Number", "min": 2, "max": 50, "step": 1, "default": 50,
+        "description": "A battle royale starts at once when this many are waiting." },
+      { "id": "ramps", "name": "Ramps", "type": "Enum", "options": ["Off", "On"], "default": "On",
+        "description": "Whether the battle royale's sea has ramps." },
+      { "id": "royale-minutes", "name": "Battle royale's length", "type": "Number", "min": 1, "max": 15, "step": 1, "default": 5,
+        "description": "Minutes until the circle has closed." },
+      { "id": "circle-damage", "name": "Damage outside the circle", "type": "Number", "min": 10, "max": 500, "step": 1, "default": 100,
+        "description": "In percent of the usual. The closed circle ends a round by it, so it can't be 0." },
+      { "id": "health", "name": "Health", "type": "Number", "min": 1, "max": 1000, "step": 1, "default": 100,
+        "description": "What a rider starts with." },
+      { "id": "elimination-health", "name": "Health for an elimination", "type": "Number", "min": 0, "max": 1000, "step": 1, "default": 25,
+        "description": "What a rider gets back for putting another out." },
+      { "id": "ram-damage", "name": "Ram's damage", "type": "Number", "min": 0, "max": 1000, "step": 1, "default": 15,
+        "description": "Health a ram takes." },
+      { "id": "ram-wait", "name": "Ram's wait", "type": "Number", "min": 0, "max": 30, "step": 0.5, "default": 1.5,
+        "description": "Seconds from one ram to the next." },
+      { "id": "ball-damage", "name": "Poké Ball's damage", "type": "Number", "min": 0, "max": 1000, "step": 1, "default": 10,
+        "description": "Health a thrown Poké Ball takes." },
+      { "id": "electrode-damage", "name": "Electrode's damage", "type": "Number", "min": 0, "max": 1000, "step": 1, "default": 5,
+        "description": "Health a thrown Electrode takes." },
+      { "id": "dives-held", "name": "Dives held", "type": "Number", "min": 0, "max": 5, "step": 1, "default": 2,
+        "description": "The most dives a rider can hold." },
+      { "id": "dive-pickups", "name": "Dives on the sea", "type": "Number", "min": 0, "max": 18, "step": 1, "default": 10,
+        "description": "How many can be there at once." },
+      { "id": "ball-pickups", "name": "Poké Balls on the sea", "type": "Number", "min": 0, "max": 24, "step": 1, "default": 16,
+        "description": "How many can be there at once." },
+      { "id": "electrode-pickups", "name": "Electrode on the sea", "type": "Number", "min": 0, "max": 6, "step": 1, "default": 3,
+        "description": "How many can be there at once, besides thrown ones." },
+      { "id": "boost-pickups", "name": "Boosts on the sea", "type": "Number", "min": 0, "max": 14, "step": 1, "default": 8,
+        "description": "How many can be there at once." }
     ]
   },
   "enabled_by_default": true

@@ -79,7 +79,7 @@ internal sealed partial class Royale
     private int _moved;
 
     /// <summary>Health lost each second outside the circle, now.</summary>
-    public int StormDamage => Settings.Stages[Math.Min(Stage, Settings.Stages.Count - 1)].DamagePerSecond;
+    public float StormDamage => Settings.Stages[Math.Min(Stage, Settings.Stages.Count - 1)].DamagePerSecond;
 
     public bool IsOutside(RoyaleRider r)
     {
