@@ -116,8 +116,16 @@ internal static class PickupModels
         return root;
     }
 
+    /// <summary>A Poké Ball to pick up, with a glow that makes it stand out.</summary>
+    public static Node3D ShiningBall(Texture2D ball)
+    {
+        var root = BallPickup(ball);
+        root.AddChild(Glow());
+        return root;
+    }
+
     // A soft white glow behind a ball on the water, so it stands out
-    public static MeshInstance3D Glow()
+    private static MeshInstance3D Glow()
     {
         var fade = new Gradient();
         fade.SetColor(0, new Color(1, 1, 1, 0.3f));

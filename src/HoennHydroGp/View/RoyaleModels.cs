@@ -1,9 +1,11 @@
-// The battle royale test's 3D pieces: Electrode's picture and pickup, Electrode floating as a trap, a ram's
-// spray and the circle's edge. The riders are drawn as the race draws its racers (Riders.cs).
-using EmeraldExpansion.Mods.WaterRace;
-using EmeraldExpansion.Mods.WaterRace.View;
+// What only the battle royale has on the sea: Electrode, boosts to pick up, ramps, a ram's spray, a rider's shadow and the circle's edge.
+// The riders are drawn as the race draws its racers (Riders.cs). Part of the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
+
 using Godot;
 
+namespace EmeraldExpansion.Mods.WaterRace.View;
+
+/// <summary>Makes the battle royale's own 3D pieces.</summary>
 internal static class RoyaleModels
 {
     // A picture stood upright on the water and turned to face the camera, at the racers' scale (RiderLook.Scale)
@@ -108,15 +110,12 @@ internal static class RoyaleModels
         return root;
     }
 
-    // A ramp: the Watercraft Kit's wide one from the file, sized to the ramp it stands for. The kit's rises towards +z from a foot at -1.41,
+    // A ramp: the Watercraft Kit's wide one, sized to the ramp it stands for. The kit's rises towards +z from a foot at -1.41,
     // and is 5.14 wide and 2.81 long. Its planks go from about 0.24 to 1.14 high, and a height of 1.03 is drawn as Ramp.Rise
-    internal static Node3D RampModel(string file)
+    internal static Node3D RampModel(string kit)
     {
         const float u = RaceCourse.UnitsPerPixel;
-        var kit = new GltfDocument();
-        var state = new GltfState();
-        if (kit.AppendFromFile(file, state) != Error.Ok || kit.GenerateScene(state) is not Node3D model)
-            throw new System.IO.FileNotFoundException("No ramp model.", file);
+        var model = RaceRings.Model(Path.Combine(kit, "ramp-wide.glb"));
         var size = new Vector3(Ramp.HalfWidth * 2 * u / 5.14f, Ramp.Rise * u / 1.03f, Ramp.Run * u / 2.81f);
         (model.Scale, model.RotationDegrees, model.Position) = (size, new Vector3(0, 180, 0), new Vector3(0, 0, -1.41f * size.Z));
         var root = new Node3D { Name = "Ramp" };

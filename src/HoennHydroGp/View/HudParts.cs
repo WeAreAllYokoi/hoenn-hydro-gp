@@ -31,12 +31,12 @@ internal static class HudParts
         for (int i = 0; i < 3; i++) Sprite(on, Arrow, x + i * 6, y, i < held ? Lit : Dim);
     }
 
-    /// <summary>Dives held: two bubble slots in the bottom right corner (right and bottom edges of the grid).</summary>
-    public static void Dives(CanvasItem on, int right, int bottom, int held)
+    /// <summary>Dives held: a bubble slot for each that can be, in the bottom right corner (right and bottom edges of the grid).</summary>
+    public static void Dives(CanvasItem on, int right, int bottom, int held, int slots = 2)
     {
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < slots; i++)
         {
-            var c = new Vector2(right - 26 + i * 14, bottom - 12);
+            var c = new Vector2(right - 12 - (slots - 1 - i) * 14, bottom - 12);
             if (i < held)
             {
                 on.DrawCircle(c, 6, Ink);
@@ -52,10 +52,10 @@ internal static class HudParts
     }
 
     /// <summary>Poké Balls held, to the left of the dives: the thrown-ball picture's first frame, once per ball.</summary>
-    public static void Balls(CanvasItem on, Texture2D? ball, int right, int bottom, int held)
+    public static void Balls(CanvasItem on, Texture2D? ball, int right, int bottom, int held, int slots = 2)
     {
         if (ball is null) return;
-        for (int i = 0, x = right - 50; i < held; i++, x -= 16)
+        for (int i = 0, x = right - 22 - slots * 14; i < held; i++, x -= 16)
             on.DrawTextureRectRegion(ball, new Rect2(x, bottom - 20, 16, 16), new Rect2(0, 0, 16, 16));
     }
 }

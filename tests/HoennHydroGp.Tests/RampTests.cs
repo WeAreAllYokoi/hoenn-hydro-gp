@@ -30,7 +30,7 @@ public class RampTests
                 }
 
                 Assert.True(ramp.Takes(boat), $"{ramp}, {across} across, isn't taken");
-                var jump = new Jump(ramp, boat);
+                var jump = new Jump(0, ramp, boat);
                 int frames = 1;
                 for (; jump.Step(boat); frames++)
                 {
@@ -84,7 +84,7 @@ public class RampTests
         foreach (float speed in new[] { 0.5f, 1.5f, 4 })
         {
             var boat = Boat(1008, 999, 30, speed);
-            var jump = new Jump(North, boat);
+            var jump = new Jump(0, North, boat);
             var heights = new List<float> { jump.Height };
             while (jump.Step(boat))
             {

@@ -19,17 +19,15 @@ player's own game. Start with `src/HoennHydroGp/WaterRaceMod.cs`, which is short
   can be tested alone. `RaceGame.cs` connects it to the server.
 - **Do long work before the game opens.** `CoursePreparation.cs` builds the course while the launcher sets up the server's mods.
 - **Draw the mini-game in 3D.** `View/RaceScene.cs` is what a player's game window draws, and `RaceWire.cs` is what the server tells
-  it. `RacePrediction.cs` moves the player's own boat before the server answers.
+  it. `BoatPrediction.cs` moves the player's own boat before the server answers.
 - **Bring a guide with your mod.** ADMG-101 shows the pages in a mod's `wiki` folder in the game's menu, so `wiki/Home.md` reaches
   players along with the race.
+- **Run a second mini-game beside the first.** The battle royale (`RoyaleMode.cs`, `RoyaleGame.cs`, `View/RoyaleScene.cs`) shares the race's
+  course, boats, items, loading and sign-up.
 - **Read maps and tilesets out of the game.** `src/CourseBuilder/GameData.cs` gets them through the SDK.
 
 It runs on our numbered builds of Emerald Expansion, build 47 now, and not on a hack you build yourself, which
 [needs its own SDK](https://github.com/WeAreAllYokoi/pokeemerald-expansion#an-sdk-for-your-own-hack).
-
-### Not there yet
-
-- A server runs the battle royale, but a player's window can't draw it yet. The viewer plays it against stand-ins.
 
 The mod is [CC BY-NC-SA 3.0](LICENSE.md), as the game it's ported from is: credit its authors, don't use it commercially, and
 share what you build from it under the same licence. The folders in `third_party/` keep their own.
@@ -84,14 +82,17 @@ The course is then in `mod_cache/water-race/course` of the document's user data 
 
 ## On a game server
 
-Players sign up with RACE in the Start menu, which only a game server's players have, and keep playing until enough are waiting.
-While they race, their game stands still where they were, and says the race is about to begin until it has loaded.
+Players sign up with RACE or ROYALE in the Start menu, which only a game server's players have, and keep playing until enough are waiting.
+While they play, their game stands still where they were, and says the round is about to begin until it has loaded.
 
 The server runs the race: the boats, the walls, the items, the clock and the places. A player's PC sends only the buttons held.
 One racer's game runs the race inside its own frames, and another takes over if that one leaves, stops or runs slowly. A
 player's own boat moves on their PC at once, by the same rules, and is set right by the server's answers. Racers start in two
 columns, in the order of the last race's results. After 3, 2, 1 they pass the rings in order; the race ends when everyone still
 in it has finished, or after four minutes. Leaving takes a racer out, and one whose connection drops can come back.
+
+The battle royale runs the same way. The riders wait in the middle of the circle, and the last one left wins. One who is out watches another
+rider, or leaves and keeps their place; one who leaves while still in gets none.
 
 A server builds the course each time it starts, as a player's PC does at setup, and keeps only its walls. That adds several
 seconds to the start. If it fails, the server's log says why and the Start menu has neither RACE nor ROYALE.
@@ -171,30 +172,28 @@ write it, run the game with the mod and `WATER_RACE_TEST` set and press L in the
 The battle royale is the mod's second mode, on the same course: riders inside a circle that drifts from one part of
 the sea to another and shrinks over five minutes, losing health outside it, until one is left. Ramps jump the land between:
 a landing gives a boost, and a ramp sinks for five seconds from when it's taken, so that nobody follows. The places of the ramps are in
-`src/CourseBuilder/ramps.json`. It needs pictures the game will read from the player's ROM:
-for the test drive they're made once from a pokeemerald-expansion checkout (Python with Pillow):
+`src/CourseBuilder/ramps.json`. On a server, Electrode's pictures come from the players' own game. For the test drive they're made once from a
+pokeemerald-expansion checkout (Python with Pillow):
 
 ```text
 python viewer/royale_pictures.py <pokeemerald-expansion> <pictures folder>
 ROYALE_PICTURES=<pictures folder> COURSE_RACE=royale godot --path viewer -- <output folder> src/CourseBuilder/course-maps.json <pictures folder> none
 ```
 
-A round starts with a countdown, the riders waiting in the middle of the circle facing out. Steering, the engine, the
+This runs the round a server runs and the view a player sees, with no server. A round starts with a countdown, the riders waiting in the middle of the circle facing out. Steering, the engine, the
 brake and the boosts work as in the race. On a controller, by position: the bottom face button is the engine, the left one
 brakes, the right one rams, a charge past top
 speed that turns into the nearest rider ahead in clear view, L dives under for a moment (bumps, rams and Electrode pass
 over, no one can aim at the rider, and a Poké Ball that reaches them misses), R throws a Poké Ball at a rider in clear
 view ahead, which homes in, the top face button throws Electrode, which flies a short way and then floats as a trap, and
-the right trigger fires a boost. On the keyboard: X or Up is the engine, C brakes, Z rams, A dives,
-S throws a Poké Ball, D throws Electrode, and E or Space boosts. Every controller Windows lists is read. Dives, Poké Balls, Electrode and boosts float on the sea for a short
-time, then go, and come back elsewhere inside the circle. Enter or Start starts a new round, and V or Select changes the
+the right trigger fires a boost. On the keyboard: X is the engine, C brakes, Z rams, A dives,
+S throws a Poké Ball, V throws Electrode, and E boosts. Dives, Poké Balls, Electrode and boosts float on the sea for a short
+time, then go, and come back elsewhere inside the circle. Enter or Start starts a new round, and Backspace or Select changes the
 camera.
 
 The other riders are stand-ins (`RoyalePilot`). `COURSE_RACE=royale-pilot` lets one drive the player's rider too.
-`ROYALE_RIDERS` sets the riders in a round (16), `ROYALE_SEED` the round's random seed, `ROYALE_PACE` runs the circle
-that many times faster, `ROYALE_STOCK` starts every rider holding dives, Poké Balls, Electrode and two boosts,
-`ROYALE_SHOTS=<folder>` saves a picture of each state the player's rider reaches, then closes the window when the round
-ends, and `ROYALE_PADLOG` prints the controllers found and each button pressed. The round's rules are in
+`viewer/RoyaleDrive.cs` lists the settings: the riders in a round, its random seed, a faster circle, riders who start with all they can hold,
+and a picture of each state the player reaches. The round's rules are in
 `src/HoennHydroGp/Royale.cs`; its health, damage, timings, pickups and circle stages are in
 `src/HoennHydroGp/RoyaleParts.cs` (`RoyaleSettings`).
 

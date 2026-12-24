@@ -4,7 +4,7 @@ using Godot;
 
 namespace EmeraldExpansion.Mods.WaterRace.View;
 
-/// <summary>Draws everyone but the player at a moment that has surely happened (<see cref="ServerFrames"/>).</summary>
+/// <summary>Draws everyone but the player at a moment that has surely happened (<see cref="ServerFrames{T}"/>).</summary>
 /// <param name="looks">Every racer's look, in the order of the grid.</param>
 /// <param name="me">The player's place in it.</param>
 /// <param name="thrown">The balls in the air.</param>
@@ -16,7 +16,7 @@ internal sealed class OtherRacers(IReadOnlyList<RiderLook> looks, int me, Thrown
 
     /// <summary>Draws a moment. A racer <paramref name="isInTheWay"/> says is in the way isn't drawn, and
     /// <paramref name="isAhead"/> says whether a place is ahead of the player.</summary>
-    public void Place(Moment moment, Func<Vector3, bool> isInTheWay, Func<Vector3, bool> isAhead)
+    public void Place(Moment<RaceFrame> moment, Func<Vector3, bool> isInTheWay, Func<Vector3, bool> isAhead)
     {
         foreach (var (i, look) in looks.Index().Where(racer => racer.Index != me))
         {
@@ -30,7 +30,7 @@ internal sealed class OtherRacers(IReadOnlyList<RiderLook> looks, int me, Thrown
             .Select(ball => ball.At), (float)(moment.At % 20));
     }
 
-    private void Place(int i, RiderLook look, Moment moment, Func<Vector3, bool> isInTheWay)
+    private void Place(int i, RiderLook look, Moment<RaceFrame> moment, Func<Vector3, bool> isInTheWay)
     {
         var (first, second) = (moment.From.Racers[i], moment.To.Racers[i]);
         var ship = ground.World(first.X / 256f, first.Y / 256f).Lerp(ground.World(second.X / 256f, second.Y / 256f), moment.Part);
@@ -38,7 +38,7 @@ internal sealed class OtherRacers(IReadOnlyList<RiderLook> looks, int me, Thrown
         {
             // On into the waterfall, as they see it themselves
             double since = _finishedAt[i] ??= moment.At;
-            float way = (float)((moment.At - since) / ServerFrames.Rate) / RaceScene.IntoWaterfall;
+            float way = (float)((moment.At - since) / ViewClock.Rate) / RaceScene.IntoWaterfall;
             if (way > 1)
             {
                 look.Hide();

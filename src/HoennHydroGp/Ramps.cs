@@ -99,6 +99,9 @@ internal readonly record struct Ramp(float X, float Y, int Degrees, float Length
     }
 }
 
+/// <summary>Where a boat is in a jump: the ramp's number, how far along and across it, how fast, and for how many frames.</summary>
+internal readonly record struct JumpNow(int Ramp, float Along, float Across, float Speed, int Frames);
+
 /// <summary>
 /// A boat's way up a ramp and through the air, a frame at a time in place of its own <see cref="BoatRace.Step"/>: straight on, over
 /// anything, until it comes down. The boat's keys, boosts and hits wait meanwhile.
@@ -118,13 +121,25 @@ internal sealed class Jump
     private float _along;
     private int _frames;
 
-    public Jump(Ramp ramp, BoatRace boat)
+    /// <summary>The jump boat <paramref name="boat"/> begins on <paramref name="ramp"/>, the course's number <paramref name="number"/>.</summary>
+    public Jump(int number, Ramp ramp, BoatRace boat)
     {
-        _ramp = ramp;
+        (Number, _ramp) = (number, ramp);
         (_along, _across) = ramp.Of(boat.Ship.X / 256f, boat.Ship.Z / 256f);
         var (dx, dy) = ramp.Way;
         _speed = Math.Max(LeastSpeed, (boat.Velocity.X * dx + boat.Velocity.Z * dy) / 256f);
     }
+
+    private Jump(JumpNow now, Ramp ramp) => (Number, _ramp, _along, _across, _speed, _frames) = (now.Ramp, ramp, now.Along, now.Across, now.Speed, now.Frames);
+
+    /// <summary>The ramp's number on the course.</summary>
+    public int Number { get; }
+
+    /// <summary>All that the rest of the jump depends on, for <see cref="Of"/>.</summary>
+    public JumpNow Now => new(Number, _along, _across, _speed, _frames);
+
+    /// <summary>The jump that was <paramref name="now"/>, on a course with these ramps.</summary>
+    public static Jump Of(JumpNow now, IReadOnlyList<Ramp> ramps) => new(now, ramps[now.Ramp]);
 
     /// <summary>How high the boat is over the water, in pixels.</summary>
     public float Height

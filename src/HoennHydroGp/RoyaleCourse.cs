@@ -14,6 +14,11 @@ internal sealed class RoyaleCourse(CourseWalls walls, byte[] maps, byte[]? ramps
     private readonly OpenSea _sea = new(walls, maps);
     private readonly IReadOnlyList<Ramp> _ramps = ramps is null ? [] : Ramp.Read(ramps, walls);
 
+    /// <summary>Whether a pixel is a wall.</summary>
+    public bool IsWall(int x, int y) => _sea.IsWall(x, y);
+
+    public IReadOnlyList<Ramp> Ramps => _ramps;
+
     /// <summary>A round on it that hasn't started yet.</summary>
     public Royale Round(RoyaleSettings settings, int seed) => new(_sea.IsWall, settings, seed, _ramps, walls.IsWall);
 }

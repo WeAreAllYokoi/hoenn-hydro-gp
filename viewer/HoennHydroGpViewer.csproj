@@ -10,9 +10,9 @@
 
   <ItemGroup>
     <Compile Include="..\src\HoennHydroGp\View\*.cs" LinkBase="View" />
-    <Compile Include="..\src\HoennHydroGp\BoatRace.cs;..\src\HoennHydroGp\*Items.cs;..\src\HoennHydroGp\Royale*.cs;..\src\HoennHydroGp\Ramps.cs;..\src\HoennHydroGp\OpenSea.cs;..\src\HoennHydroGp\SeaRoutes.cs" Exclude="..\src\HoennHydroGp\RoyaleGame.cs;..\src\HoennHydroGp\RoyaleMode.cs;..\src\HoennHydroGp\RoyaleSeat.cs" LinkBase="Race" />
-    <Compile Include="..\src\HoennHydroGp\SharedRace.cs;..\src\HoennHydroGp\BuiltCourse.cs;..\src\HoennHydroGp\Race*.cs" Exclude="..\src\HoennHydroGp\RaceItems.cs;..\src\HoennHydroGp\RaceGame.cs;..\src\HoennHydroGp\RaceMode.cs;..\src\HoennHydroGp\RaceViewSource.cs;..\src\HoennHydroGp\RacerPicture.cs" LinkBase="Race" />
+    <Compile Include="..\src\HoennHydroGp\Boat*.cs;..\src\HoennHydroGp\Items.cs;..\src\HoennHydroGp\Royale*.cs;..\src\HoennHydroGp\Race*.cs;..\src\HoennHydroGp\Ramps.cs;..\src\HoennHydroGp\OpenSea.cs;..\src\HoennHydroGp\SeaRoutes.cs;..\src\HoennHydroGp\SharedRace.cs;..\src\HoennHydroGp\BuiltCourse.cs;..\src\HoennHydroGp\LeaveAsk.cs" Exclude="..\src\HoennHydroGp\RaceMode.cs;..\src\HoennHydroGp\RoyaleMode.cs;..\src\HoennHydroGp\RacerPicture.cs" LinkBase="Race" />
     <PackageReference Include="ADMG101.ModApi" Version="0.1.27" />
+    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.27" />
     <PackageReference Include="ADMG101.ModApi.Godot" Version="0.1.0" />
   </ItemGroup>
 

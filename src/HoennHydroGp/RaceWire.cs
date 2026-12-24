@@ -27,6 +27,27 @@ internal sealed record RacerSprite(int Width, int Height, ushort[] Colors, byte[
         return rgba;
     }
 
+    /// <summary>Writes the picture for <see cref="Read"/>.</summary>
+    public void Write(BinaryWriter writer)
+    {
+        writer.Write((byte)Width);
+        writer.Write((byte)Height);
+        writer.Write((byte)Colors.Length);
+        foreach (ushort color in Colors)
+        {
+            writer.Write(color);
+        }
+
+        writer.Write(Pixels);
+    }
+
+    public static RacerSprite Read(BinaryReader reader)
+    {
+        int width = reader.ReadByte(), height = reader.ReadByte();
+        ushort[] colors = reader.ReadMany(reader.ReadByte(), from => from.ReadUInt16());
+        return new RacerSprite(width, height, colors, reader.ReadBytes(width * height));
+    }
+
     // A 5-bit channel as 8 bits
     private static byte Widen(int channel) => (byte)((channel & 31) * 255 / 31);
 }
@@ -35,7 +56,21 @@ internal sealed record RacerSprite(int Width, int Height, ushort[] Colors, byte[
 /// How a racer looks: their name, and their character on what they surf on from behind, from its left and from the front, and
 /// diving. From the right they are the left's mirror image, as in the game.
 /// </summary>
-internal sealed record RacerLook(string Name, RacerSprite Behind, RacerSprite Left, RacerSprite Front, RacerSprite Diver);
+internal sealed record RacerLook(string Name, RacerSprite Behind, RacerSprite Left, RacerSprite Front, RacerSprite Diver)
+{
+    /// <summary>Writes the look for <see cref="Read"/>.</summary>
+    public void Write(BinaryWriter writer)
+    {
+        writer.Write(Name);
+        foreach (var sprite in (RacerSprite[])[Behind, Left, Front, Diver])
+        {
+            sprite.Write(writer);
+        }
+    }
+
+    public static RacerLook Read(BinaryReader reader) =>
+        new(reader.ReadString(), RacerSprite.Read(reader), RacerSprite.Read(reader), RacerSprite.Read(reader), RacerSprite.Read(reader));
+}
 
 /// <summary>What the race's view opens with: every racer in the order of the grid, and which of them this PC's player is.</summary>
 internal sealed record RaceOpening(int Me, IReadOnlyList<RacerLook> Racers)
@@ -50,19 +85,7 @@ internal sealed record RaceOpening(int Me, IReadOnlyList<RacerLook> Racers)
             writer.Write((byte)Racers.Count);
             foreach (var racer in Racers)
             {
-                writer.Write(racer.Name);
-                foreach (var sprite in (RacerSprite[])[racer.Behind, racer.Left, racer.Front, racer.Diver])
-                {
-                    writer.Write((byte)sprite.Width);
-                    writer.Write((byte)sprite.Height);
-                    writer.Write((byte)sprite.Colors.Length);
-                    foreach (ushort color in sprite.Colors)
-                    {
-                        writer.Write(color);
-                    }
-
-                    writer.Write(sprite.Pixels);
-                }
+                racer.Write(writer);
             }
         }
 
@@ -73,15 +96,7 @@ internal sealed record RaceOpening(int Me, IReadOnlyList<RacerLook> Racers)
     {
         using var reader = new BinaryReader(new DeflateStream(new MemoryStream(packed.ToArray()), CompressionMode.Decompress));
         int me = reader.ReadByte();
-        return new RaceOpening(me, reader.ReadMany(reader.ReadByte(),
-            from => new RacerLook(from.ReadString(), Sprite(from), Sprite(from), Sprite(from), Sprite(from))));
-    }
-
-    private static RacerSprite Sprite(BinaryReader reader)
-    {
-        int width = reader.ReadByte(), height = reader.ReadByte();
-        ushort[] colors = reader.ReadMany(reader.ReadByte(), from => from.ReadUInt16());
-        return new RacerSprite(width, height, colors, reader.ReadBytes(width * height));
+        return new RaceOpening(me, reader.ReadMany(reader.ReadByte(), RacerLook.Read));
     }
 }
 

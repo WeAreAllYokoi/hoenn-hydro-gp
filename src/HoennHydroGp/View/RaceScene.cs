@@ -12,7 +12,7 @@ namespace EmeraldExpansion.Mods.WaterRace.View;
 /// (<see cref="RacePrediction"/>); the other racers and the thrown Poké Balls are drawn a tenth of a second behind, where they surely
 /// were.
 /// </summary>
-internal sealed class RaceScene : IDisposable
+internal sealed class RaceScene : ICourseScene<RaceExtra>
 {
     /// <summary>Seconds a racer takes from the finish gate into the waterfall.</summary>
     public const float IntoWaterfall = 1.3f;
@@ -43,7 +43,7 @@ internal sealed class RaceScene : IDisposable
     // How long GO! stays, in frames
     private const int GoStays = 60;
 
-    private sealed record Shown(LoadedCourse Course, FinishScene Finish, Node3D StartLine);
+    private sealed record Shown(LoadedCourse<RaceExtra> Course, FinishScene Finish, Node3D StartLine);
 
     private readonly record struct Pose(Vector3 Ship, Vector3 Camera, Vector3 Forward, float Lean);
 
@@ -57,19 +57,20 @@ internal sealed class RaceScene : IDisposable
     private readonly List<RiderPictures> _pictures;
     private readonly RiderLook _look;
     private readonly OtherRacers _others;
-    private readonly FloatingItems _items;
-    private readonly ServerFrames _frames = new();
+    private readonly FloatingItems<(PickupKind Kind, int Ring, int Across)> _items;
+    private readonly ServerFrames<RaceFrame> _frames = new();
     private Shown? _shown;
     private RacerOwn? _own;
     private double _steps, _tick;
     private Pose _before, _now;
     private Vector3 _glide;
     private ushort _keys;
-    private bool _fired, _hit, _threw, _bumped, _isTilted;
+    private bool _fired, _hit, _threw, _bumped;
     private float _shake;
     private double? _sceneSince;
     private float _boostFov;
-    private int _cameraMode = 1, _scroll;
+    private int _cameraMode = 1;
+    private readonly HudWindows.Scroll _scroll = new();
 
     /// <summary>The race <paramref name="opening"/> tells of, under <paramref name="root"/>. The course itself comes with <see cref="SetUp"/>.</summary>
     public RaceScene(Node3D root, RaceCourse course, EmeraldPictures art, RaceOpening opening)
@@ -84,7 +85,8 @@ internal sealed class RaceScene : IDisposable
         List<RiderLook> looks = [.. _pictures.Select(pictures => new RiderLook(_above, pictures))];
         _look = looks[opening.Me];
         _others = new OtherRacers(looks, opening.Me, new ThrownBallLooks(_above, art.Ball), _ground);
-        _items = new FloatingItems(_above, art.Ball, ItemAt);
+        _items = new FloatingItems<(PickupKind Kind, int Ring, int Across)>(_above, item =>
+            new ItemLook(item.Kind == PickupKind.Ball ? PickupModels.ShiningBall(art.Ball) : PickupModels.DiveBubble(), ItemAt(item.Ring, item.Across), (item.Ring * 3 + item.Across) * 7));
     }
 
     private Vector3 RingAt(int ring) => _ground.World(_course.Rings[ring].X, _course.Rings[ring].Y);
@@ -95,12 +97,12 @@ internal sealed class RaceScene : IDisposable
         return _ground.World(spot.X, spot.Y);
     }
 
-    /// <summary>Puts the loaded course under the race.</summary>
-    public void SetUp(LoadedCourse loaded)
+    /// <inheritdoc/>
+    public void SetUp(LoadedCourse<RaceExtra> loaded)
     {
         _hud.Map = loaded.Map;
         _above.AddChild(loaded.Course);
-        _above.AddChild(loaded.RingNodes);
+        _above.AddChild(loaded.Own.RingNodes);
         var startLine = RaceRings.StartLine(new Vector3(RaceCourse.LineX, 0, RaceCourse.LineZ));
         _above.AddChild(startLine);
         _above.AddChild(FinishScene.WaterfallFoam());
@@ -109,8 +111,8 @@ internal sealed class RaceScene : IDisposable
             _root.AddChild(node);
         }
 
-        _root.AddChild(loaded.Underwater);
-        _shown = new Shown(loaded, new FinishScene(loaded.Underwater), startLine);
+        _root.AddChild(loaded.Own.Underwater);
+        _shown = new Shown(loaded, new FinishScene(loaded.Own.Underwater), startLine);
         _camera.Current = true;
     }
 
@@ -152,10 +154,10 @@ internal sealed class RaceScene : IDisposable
         Drive(frame, own.Leaving != LeaveQuestion.None);
         if (_sceneSince is null && (me.FinishedAt > 0 || newest.Phase == RacePhase.Over))
         {
-            _sceneSince = ServerFrames.Now;
+            _sceneSince = ViewClock.Now;
         }
 
-        float scene = _sceneSince is { } since ? (float)((ServerFrames.Now - since) / ServerFrames.Rate) : -1;
+        float scene = _sceneSince is { } since ? (float)((ViewClock.Now - since) / ViewClock.Rate) : -1;
         bool isFinisher = me.FinishedAt > 0;
         float dark = isFinisher ? IntoWaterfall + Dive : TimeUp;
         bool isUnder = scene >= dark + Dark;
@@ -179,7 +181,7 @@ internal sealed class RaceScene : IDisposable
         _items.Place(newest.Pickups, _tick);
         shown.StartLine.Visible = newest.Phase is RacePhase.Waiting or RacePhase.Countdown || newest.Phase == RacePhase.Racing && newest.Clock < StartLineStays;
         shown.Course.Water.Show(_tick);
-        shown.Course.Rings.Show(Math.Min(me.Rings, _course.Rings.Count - 1));
+        shown.Course.Own.Rings.Show(Math.Min(me.Rings, _course.Rings.Count - 1));
         if (isUnder)
         {
             shown.Finish.Show(_pictures[_opening.Me].Diver, [.. newest.Racers.Index().Where(racer => racer.Item.FinishedAt > 0 && racer.Index != _opening.Me)
@@ -198,7 +200,7 @@ internal sealed class RaceScene : IDisposable
         }
 
         _keys = RaceControls.Add(_keys, RaceControls.Keys(frame.Controls));
-        for (_steps = Math.Min(_steps + frame.Delta * ServerFrames.Rate, 10); _steps >= 1; _steps--)
+        for (_steps = Math.Min(_steps + frame.Delta * ViewClock.Rate, 10); _steps >= 1; _steps--)
         {
             _prediction.Step(isAsked ? (ushort)0 : _keys, frame.ControlsNumber);
             _keys = RaceControls.Keys(frame.Controls);
@@ -304,7 +306,7 @@ internal sealed class RaceScene : IDisposable
     {
         int clock = newest.Phase switch
         {
-            RacePhase.Racing => newest.Clock + (int)Math.Min(frame.SecondsSinceState * ServerFrames.Rate, 10),
+            RacePhase.Racing => newest.Clock + (int)Math.Min(frame.SecondsSinceState * ViewClock.Rate, 10),
             RacePhase.Over => newest.Clock,
             _ => 0,
         };
@@ -319,13 +321,13 @@ internal sealed class RaceScene : IDisposable
         if (scene > dark + Dark + Bright + BeforeResults)
         {
             results = Results(newest);
-            ScrollResults(frame.Controls, results.Count);
+            _scroll.Step(frame.Controls, results.Count);
         }
 
         float fade = scene < dark ? 0 : scene < dark + Dark ? (scene - dark) / Dark : Mathf.Clamp(1 - (scene - dark - Dark) / Bright, 0, 1);
         _hud.Show(new HudFrame(new RaceResult(0, 1, clock).Time,
             scene >= 0 ? null : new HudRacing(me.Place, newest.Racers.Count, _prediction.Boat.Boosts, own.Balls, own.Dives, RaceGround.Flat(_now.Ship)),
-            notice, scene >= 0 ? LeaveQuestion.None : own.Leaving, results, _scroll, newest.Phase == RacePhase.Over, fade, (int)_tick));
+            notice, scene >= 0 ? LeaveQuestion.None : own.Leaving, results, _scroll.First, newest.Phase == RacePhase.Over, fade, (int)_tick));
     }
 
     // Who has finished, by their time, and once the race is over everyone else
@@ -334,15 +336,6 @@ internal sealed class RaceScene : IDisposable
         var lines = frame.Racers.Select((racer, i) => (Racer: racer, Line: new ResultLine(racer.FinishedAt > 0 ? racer.Place : null, _opening.Racers[i].Name,
             new RaceResult(i, null, racer.FinishedAt > 0 ? racer.FinishedAt : null).Time, i == _opening.Me)));
         return [.. lines.Where(line => line.Racer.FinishedAt > 0 || frame.Phase == RacePhase.Over).OrderBy(line => line.Racer.Place).Select(line => line.Line)];
-    }
-
-    private void ScrollResults(ViewControls controls, int lines)
-    {
-        float tilt = controls.LeftStick.Y;
-        bool isTilted = Math.Abs(tilt) > 0.5f;
-        int by = isTilted && !_isTilted ? -Math.Sign(tilt) : 0;
-        _isTilted = isTilted;
-        _scroll = Math.Clamp(_scroll + by, 0, Math.Max(0, lines - RaceHud.ResultsShown));
     }
 
     public void Dispose() => _hud.Dispose();

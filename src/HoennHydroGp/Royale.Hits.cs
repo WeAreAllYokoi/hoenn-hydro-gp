@@ -34,8 +34,8 @@ internal sealed partial class Royale
                 {
                     // The one going faster along it gives; the other is pushed the harder
                     float closing = va - vb, toA = -vb > va ? Settings.BumpPush : 1, toB = va > -vb ? Settings.BumpPush : 1;
-                    Nudge(a, -nx * closing * toA, -ny * closing * toA);
-                    Nudge(b, nx * closing * toB, ny * closing * toB);
+                    RoyaleMoves.Nudge(a, -nx * closing * toA, -ny * closing * toA);
+                    RoyaleMoves.Nudge(b, nx * closing * toB, ny * closing * toB);
                 }
                 // Read before Rammed, which ends the ram
                 bool ram = a.IsRamming || b.IsRamming;
@@ -54,7 +54,7 @@ internal sealed partial class Royale
 
     private void Rammed(RoyaleRider rammer, RoyaleRider hit, float nx, float ny)
     {
-        Nudge(hit, nx * Settings.RamShove, ny * Settings.RamShove);
+        RoyaleMoves.Nudge(hit, nx * Settings.RamShove, ny * Settings.RamShove);
         Hit(hit, rammer.Id, Settings.RamDamage);
         rammer.RammingFrames = 0;
         Events.Add($"rider {rammer.Id} rams rider {hit.Id}");
@@ -123,7 +123,7 @@ internal sealed partial class Royale
     // A Poké Ball's hit: damage and a push the way the ball was going
     private void MoveBalls() => _items.MoveBalls(_riders, (t, b, ux, uy) =>
     {
-        Nudge(t, ux * 1.5f, uy * 1.5f);
+        RoyaleMoves.Nudge(t, ux * 1.5f, uy * 1.5f);
         Hit(t, b.Thrower, Settings.BallDamage);
         return true;
     });
@@ -140,9 +140,6 @@ internal sealed partial class Royale
         r.Boat.Ship = to;
         r.Boat.PreRotateCamera += step;
     }
-
-    private static void Nudge(RoyaleRider r, float vx, float vy) =>
-        r.Boat.Velocity += new Vec((int)(vx * 256), 0, (int)(vy * 256));
 
     private static float Lerp(float a, float b, float t) => a + (b - a) * t;
 

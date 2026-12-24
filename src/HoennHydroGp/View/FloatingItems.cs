@@ -1,14 +1,19 @@
-// The Poké Balls and dives floating in the rings. Part of the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
+// What floats on the water to pick up or to run into. Part of the race mod, CC BY-NC-SA 3.0 (LICENSE.md).
 
 using Godot;
 
 namespace EmeraldExpansion.Mods.WaterRace.View;
 
-/// <summary>Poké Balls and dives come up out of a splash in their rings, bob, and go in one as they're taken.</summary>
+/// <summary>What an item looks like as it comes.</summary>
+/// <param name="At">Its place.</param>
+/// <param name="Phase">Each bobs by its own phase, or they would all go up and down at once.</param>
+/// <param name="Rises">Whether it comes up out of the water; one that was thrown there is there at once.</param>
+internal readonly record struct ItemLook(Node3D Node, Vector3 At, int Phase, bool Rises = true);
+
+/// <summary>Items come up out of a splash, bob, and go in one as they're taken.</summary>
 /// <param name="sea">The node they go under.</param>
-/// <param name="ball">The Poké Ball's picture.</param>
-/// <param name="placeOf">An item's place, by its ring and its place across it.</param>
-internal sealed class FloatingItems(Node3D sea, Texture2D ball, Func<int, int, Vector3> placeOf)
+/// <param name="make">Makes an item's look.</param>
+internal sealed class FloatingItems<TItem>(Node3D sea, Func<TItem, ItemLook> make) where TItem : notnull
 {
     // Frames an item takes to come up, and its splash to fall
     private const int Rises = 20, Splashes = 60;
@@ -18,15 +23,15 @@ internal sealed class FloatingItems(Node3D sea, Texture2D ball, Func<int, int, V
         public double? GoneAt { get; set; }
     }
 
-    private readonly Dictionary<(PickupKind, int, int), Floating> _floating = [];
+    private readonly Dictionary<TItem, Floating> _floating = [];
     private readonly List<Floating> _sinking = [];
 
-    /// <summary>Shows the items that are <paramref name="there"/> (<see cref="RaceFrame.Pickups"/>) at frame <paramref name="tick"/>.</summary>
-    public void Place(IReadOnlyList<(PickupKind Kind, int Ring, int Across)> there, double tick)
+    /// <summary>Shows the items that are <paramref name="there"/> at frame <paramref name="tick"/>.</summary>
+    public void Place(IReadOnlyCollection<TItem> there, double tick)
     {
         foreach (var item in there.Where(item => !_floating.ContainsKey(item)))
         {
-            _floating[item] = Rise(item.Kind, placeOf(item.Ring, item.Across), tick, (item.Ring * 3 + item.Across) * 7);
+            _floating[item] = Add(make(item), tick);
         }
 
         foreach (var gone in _floating.Keys.Except(there).ToList())
@@ -54,21 +59,14 @@ internal sealed class FloatingItems(Node3D sea, Texture2D ball, Func<int, int, V
         }
     }
 
-    // Each bobs by its own phase, or they would all go up and down at once
-    private Floating Rise(PickupKind kind, Vector3 at, double tick, int phase)
+    private Floating Add(ItemLook look, double tick)
     {
-        var node = kind == PickupKind.Ball ? PickupModels.BallPickup(ball) : PickupModels.DiveBubble();
-        if (kind == PickupKind.Ball)
-        {
-            node.AddChild(PickupModels.Glow());
-        }
-
         var splash = RiderLook.Spray();
         (splash.Amount, splash.InitialVelocityMin, splash.InitialVelocityMax) = (30, 12, 26);
-        (node.Position, splash.Position) = (at, at + Vector3.Up);
-        sea.AddChild(node);
+        (look.Node.Position, splash.Position) = (look.At, look.At + Vector3.Up);
+        sea.AddChild(look.Node);
         sea.AddChild(splash);
         splash.Restart();
-        return new Floating(node, splash, tick, phase);
+        return new Floating(look.Node, splash, look.Rises ? tick : tick - Rises, look.Phase);
     }
 }

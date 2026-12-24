@@ -4,9 +4,6 @@ using Godot;
 
 namespace EmeraldExpansion.Mods.WaterRace.View;
 
-/// <summary>A line of the results: a racer's place and time, or neither.</summary>
-internal readonly record struct ResultLine(int? Place, string Name, string Time, bool IsMe);
-
 /// <summary>What the HUD shows in one frame.</summary>
 /// <param name="Clock">The race's clock.</param>
 /// <param name="Racing">The place, the map and what the racer holds; null once they have finished.</param>
@@ -33,9 +30,7 @@ internal sealed class RaceHud : IDisposable
     /// <summary>The map's size on the GBA's grid.</summary>
     public const int MapWidth = 64, MapHeight = 48;
 
-    // The results' window, and how many lines it shows at once
-    private const int ResultsLeft = 24, ResultsTop = 24, ResultsWidth = 192, LineHeight = 16;
-    public const int ResultsShown = 8;
+    private const int LineHeight = 16;
 
     private static readonly Color Ink = Color.Color8(56, 56, 56), You = Color.Color8(230, 32, 32);
 
@@ -100,7 +95,7 @@ internal sealed class RaceHud : IDisposable
         float left = Mathf.Floor((_grid.X - ScreenWidth) / 2), top = Mathf.Floor(_grid.Y - ScreenHeight);
         if (frame.Results is { } results)
         {
-            DrawResults(frame, results, left, Mathf.Floor((_grid.Y - ScreenHeight) / 2));
+            HudWindows.Results(_pictures, _control, left, Mathf.Floor((_grid.Y - ScreenHeight) / 2), new ResultsPage(results, frame.Scroll, frame.IsFinal, frame.Frame));
         }
 
         if (frame.Notice is { } notice)
@@ -110,18 +105,14 @@ internal sealed class RaceHud : IDisposable
 
         if (frame.Leaving != LeaveQuestion.None)
         {
-            _pictures.Message(_control, left, top, "Leave the RACE?");
-            _pictures.Window(_control, left + 168, top + 72, 40, 32);
-            _pictures.Text(_control, left + 168, top + 73 + (frame.Leaving == LeaveQuestion.Yes ? 0 : LineHeight), "▶");
-            _pictures.Text(_control, left + 176, top + 73, "YES");
-            _pictures.Text(_control, left + 176, top + 73 + LineHeight, "NO");
+            HudWindows.Ask(_pictures, _control, left, top, "Leave the RACE?", frame.Leaving);
         }
     }
 
     private void DrawRacing(HudRacing racing)
     {
         int right = (int)_grid.X, bottom = (int)_grid.Y;
-        _pictures.Text(_control, 6, bottom - 20, $"{Ordinal(racing.Place)}/{racing.Racers}", Colors.White, Ink);
+        _pictures.Text(_control, 6, bottom - 20, $"{HudWindows.Ordinal(racing.Place)}/{racing.Racers}", Colors.White, Ink);
         HudParts.Boosts(_control, 7, bottom - 33, racing.Boosts);
         HudParts.Dives(_control, right, bottom, racing.Dives);
         HudParts.Balls(_control, _pictures.Ball, right, bottom, racing.Balls);
@@ -157,45 +148,4 @@ internal sealed class RaceHud : IDisposable
         _pictures.Window(_control, x, y, width, LineHeight);
         _pictures.Text(_control, x + (width - text) / 2, y, notice);
     }
-
-    private void DrawResults(HudFrame frame, IReadOnlyList<ResultLine> results, float left, float top)
-    {
-        if (results.Count == 0)
-        {
-            return;
-        }
-
-        var shown = results.Skip(frame.Scroll).Take(ResultsShown).ToList();
-        float x = left + ResultsLeft, y = top + ResultsTop;
-        int height = shown.Count * LineHeight;
-        _pictures.Window(_control, x, y, ResultsWidth, height);
-        foreach (var (i, line) in shown.Index())
-        {
-            float at = y + i * LineHeight;
-            if (line.IsMe)
-            {
-                _pictures.Text(_control, x + 2, at, "▶");
-            }
-
-            _pictures.Text(_control, x + 12, at, line.Place is { } place ? Ordinal(place) : "");
-            _pictures.Text(_control, x + 44, at, line.Name);
-            _pictures.Text(_control, x + ResultsWidth - 12 - _pictures.Width(line.Time), at, line.Time);
-        }
-
-        if (frame.Scroll > 0)
-        {
-            _pictures.Arrow(_control, x + ResultsWidth / 2 - 4, y - 14, frame.Frame, up: true);
-        }
-
-        if (frame.Scroll + shown.Count < results.Count)
-        {
-            _pictures.Arrow(_control, x + ResultsWidth / 2 - 4, y + height - 4, frame.Frame);
-        }
-        else if (frame.IsFinal)
-        {
-            _pictures.Arrow(_control, x + ResultsWidth - 8, y + height - 14, frame.Frame);
-        }
-    }
-
-    private static string Ordinal(int place) => place + (place % 100 is >= 11 and <= 13 ? "th" : (place % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
 }

@@ -12,8 +12,8 @@ namespace EmeraldExpansion.Mods.WaterRace;
 /// </summary>
 internal sealed class RoyaleSeat
 {
-    // A trigger counts from here on
-    private const float Pulled = 0.3f;
+    /// <summary>How far a trigger is pulled before it fires a boost.</summary>
+    public const float Pulled = 0.3f;
 
     // Frames after going out before the engine's button leaves, since the presses before that were meant for the boat
     private const int BeforeLeaving = 60;
@@ -64,8 +64,8 @@ internal sealed class RoyaleSeat
         return (_controls, turn);
     }
 
-    // The engine, the brake and the steering. A press and release between two frames counts as held for one
-    private static ushort Held(ViewControls controls)
+    /// <summary>The engine, the brake and the steering. A press and release between two frames counts as held for one.</summary>
+    public static ushort Held(ViewControls controls)
     {
         int keys = BoatRace.Steer(RaceControls.Steer(controls.LeftStick.X));
         keys |= controls.IsHeld(ViewButtons.Bottom) || controls.Presses(ViewButtons.Bottom) > 0 ? BoatRace.KeyA : 0;

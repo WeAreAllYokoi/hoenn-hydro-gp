@@ -3,9 +3,7 @@
 
 using System.Runtime.CompilerServices;
 using ADMG101.ModApi;
-using ADMG101.ModApi.Godot;
 using ADMG101.ModApi.Views;
-using EmeraldExpansion.Mods.WaterRace.View;
 using EmeraldExpansion.Sdk;
 
 namespace EmeraldExpansion.Mods.WaterRace;
@@ -31,7 +29,7 @@ public sealed class WaterRaceMod : IMod
         // Godot is there only in a player's game window
         if (AppDomain.CurrentDomain.GetAssemblies().Any(assembly => assembly.GetName().Name == "GodotSharp"))
         {
-            ProvideView(mod);
+            ProvideViews(mod);
         }
 
         game.Functions.Require(RacerPicture.GameFunctions);
@@ -43,7 +41,7 @@ public sealed class WaterRaceMod : IMod
 
     // Apart, so that a server never looks for Godot
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void ProvideView(Mod mod) => mod.Provide<IViewSceneSource>(RaceMode.View, new RaceViewSource(mod));
+    private static void ProvideViews(Mod mod) => ViewSource.Provide(mod);
 
     // For the viewer's test drives, which draw every racer as this one
     private static void KeepRacer(Mod mod, ExpansionGame game)

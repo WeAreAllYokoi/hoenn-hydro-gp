@@ -10,23 +10,24 @@ namespace EmeraldExpansion.Mods.WaterRace.View;
 /// </summary>
 internal sealed class WarmUp
 {
-    // The map is drawn this many times larger than it is shown
-    private const int Detail = 8;
+    // The map is drawn this many times larger than it is shown, up to a picture this wide
+    private const int Detail = 8, Widest = 1536;
 
     // Pictures drawn before the map is taken, so that all of the course is in it
     private const int Pictures = 3;
 
     private readonly Node3D _course;
     private readonly SubViewport _view;
+    private readonly Vector2I _map;
     private int _drawn;
 
-    /// <summary>Draws <paramref name="course"/>, whose place is <paramref name="area"/> in its own units.</summary>
-    public WarmUp(Node3D course, Rect2 area)
+    /// <summary>Draws <paramref name="course"/>, for a map of <paramref name="area"/>, in the course's units, that is <paramref name="map"/> pixels large.</summary>
+    public WarmUp(Node3D course, Rect2 area, Vector2I map)
     {
-        _course = course;
+        (_course, _map) = (course, map);
         _view = new SubViewport
         {
-            OwnWorld3D = true, Size = new Vector2I(RaceHud.MapWidth, RaceHud.MapHeight) * Detail, RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+            OwnWorld3D = true, Size = map * Math.Clamp(Widest / map.X, 1, Detail), RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
         };
         var middle = area.GetCenter();
         // Straight above, with no haze
@@ -53,7 +54,7 @@ internal sealed class WarmUp
     public Texture2D Finish()
     {
         using var picture = _view.GetTexture().GetImage();
-        picture.Resize(RaceHud.MapWidth, RaceHud.MapHeight, Image.Interpolation.Lanczos);
+        picture.Resize(_map.X, _map.Y, Image.Interpolation.Lanczos);
         _view.RemoveChild(_course);
         _view.QueueFree();
         return ImageTexture.CreateFromImage(picture);

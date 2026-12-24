@@ -29,6 +29,7 @@ internal sealed partial class Royale
     private readonly Random _random;
     private readonly Func<int, int, bool> _isOffCourse;
     private readonly IReadOnlyList<Ramp> _ramps;
+    private readonly RoyaleMoves _moves;
     private readonly int[] _sunk;
     private readonly List<RoyaleRider> _riders = [];
     private readonly Items<RoyaleRider> _items;
@@ -48,6 +49,7 @@ internal sealed partial class Royale
         _isOffCourse = isOffCourse ?? isWall;
         _ramps = ramps ?? [];
         _sunk = new int[_ramps.Count];
+        _moves = new RoyaleMoves(isWall, settings, _ramps);
         Settings = settings;
         _random = new Random(seed);
         _items = new Items<RoyaleRider>(isWall, settings.ItemRules, Events);
@@ -128,7 +130,7 @@ internal sealed partial class Royale
         {
             var at = StartSpot(i, riders);
             var boat = new BoatRace(_isWall);
-            int degrees = Degrees(at.X - Circle.X, at.Y - Circle.Y);
+            int degrees = RoyaleMoves.Degrees(at.X - Circle.X, at.Y - Circle.Y);
             boat.Reset(at.X, at.Y, degrees);
             for (int b = 0; b < Settings.StartBoosts; b++) boat.AddBoost();
             _riders.Add(new RoyaleRider(i, boat) { Health = Settings.Health, Dives = Settings.StartDives, Balls = Settings.StartBalls, Electrodes = Settings.StartElectrodes });
@@ -184,16 +186,16 @@ internal sealed partial class Royale
             _held[r.Id] = k;
             if (r.Jump is not null)
             {
-                Fly(r);
+                if (!_moves.Fly(r)) Events.Add($"rider {r.Id} lands");
                 continue;
             }
             Actions(r, pressed);
-            if (r.IsRamming) Charge(r);
-            var from = r.Boat.Ship;
-            r.Boat.Step(r.IsDiving ? (ushort)(k & (BoatRace.SteerKeys | BoatRace.KeyA)) : k);
-            StopAtLand(r.Boat, from);
-            Timers(r);
-            TakeRamp(r);
+            // A ram is at the rider it began at, for as long as they're in and in reach
+            var target = r.RamTarget >= 0 ? _riders[r.RamTarget] : null;
+            int ramp = _moves.Ride(r, k, target is { IsOut: false, IsOutOfReach: false } ? target.At : null, i => _sunk[i] == 0);
+            if (ramp < 0) continue;
+            _sunk[ramp] = Settings.RampSinkFrames;
+            Events.Add($"rider {r.Id} takes a ramp");
         }
         Bumps();
         PickUp();
@@ -202,54 +204,6 @@ internal sealed partial class Royale
         MoveBalls();
         Storm();
         Finish();
-    }
-
-    // BoatRace looks for land only where a boat ends up, and a hard shove takes it farther in a frame than a strip of land is
-    // wide. On land between, it stops short and bounces off, as BoatRace does
-    private void StopAtLand(BoatRace boat, Vec from)
-    {
-        float dx = (boat.Ship.X - from.X) / 256f, dy = (boat.Ship.Z - from.Z) / 256f;
-        int steps = (int)(MathF.Sqrt(dx * dx + dy * dy) / 2);
-        if (steps < 2) return;
-        var open = from;
-        for (int i = 1; i < steps; i++)
-        {
-            var at = from + new Vec((boat.Ship.X - from.X) * i / steps, 0, (boat.Ship.Z - from.Z) * i / steps);
-            if (_isWall(at.X >> 8, at.Z >> 8))
-            {
-                boat.PreRotateCamera += open - boat.Ship;
-                boat.Ship = open;
-                boat.Velocity = (-boat.Velocity).Times(BoatRace.Bounce);
-                return;
-            }
-
-            open = at;
-        }
-    }
-
-    // A rider in the air: their waits run on, and nothing they press counts
-    private void Fly(RoyaleRider r)
-    {
-        Timers(r);
-        if (r.Jump?.Step(r.Boat) != false) return;
-        (r.Jump, r.LandedNow) = (null, true);
-        // Away from whoever was behind
-        r.Boat.BoostFree();
-        Events.Add($"rider {r.Id} lands");
-    }
-
-    // A diver passes under a ramp. A ram up one ends: there's nobody to hit in the air
-    private void TakeRamp(RoyaleRider r)
-    {
-        if (r.IsDiving || r.Boat.SpinFrames > 0) return;
-        foreach (var (i, ramp) in _ramps.Index())
-        {
-            if (_sunk[i] > 0 || !ramp.Takes(r.Boat)) continue;
-            _sunk[i] = Settings.RampSinkFrames;
-            (r.Jump, r.RammingFrames) = (new Jump(ramp, r.Boat), 0);
-            Events.Add($"rider {r.Id} takes a ramp");
-            return;
-        }
     }
 
     private void Actions(RoyaleRider r, ushort pressed)
@@ -278,33 +232,6 @@ internal sealed partial class Royale
         }
         if ((pressed & KeyThrow) != 0) r.ThrewNow |= _items.Throw(r, _riders, straight: false);
     }
-
-    // A ram turns the rider towards their target (if they had one and it's still in and above water), up to RamTurn degrees
-    // a frame, and holds them at RamSpeed or more along their heading, past the boat's own top speed, until it ends, it
-    // hits, or the rider is slowed or spun out
-    private void Charge(RoyaleRider r)
-    {
-        // A rider slowed by Electrode or spun out stops charging
-        if (r.SlowFrames > 0 || r.Boat.SpinFrames > 0)
-        {
-            r.RammingFrames = 0;
-            return;
-        }
-        var target = r.RamTarget >= 0 ? _riders[r.RamTarget] : null;
-        if (target is { IsOut: false, IsOutOfReach: false })
-        {
-            var (x, y) = r.At;
-            var (tx, ty) = target.At;
-            int turn = ((Degrees(tx - x, ty - y) - r.Boat.CameraDegrees) % 360 + 540) % 360 - 180;
-            r.Boat.CameraDegrees = (r.Boat.CameraDegrees + Math.Clamp(turn, -Settings.RamTurn, Settings.RamTurn) + 360) % 360;
-        }
-        var (fx, fy) = Forward(r.Boat);
-        float along = (r.Boat.Velocity.X * fx + r.Boat.Velocity.Z * fy) / 256f;
-        if (along < Settings.RamSpeed) Nudge(r, fx * (Settings.RamSpeed - along), fy * (Settings.RamSpeed - along));
-    }
-
-    // The heading (BoatRace's degrees, 0 facing up the map, clockwise) of a direction on the map
-    private static int Degrees(float dx, float dy) => (int)Math.Round(Math.Atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
 
     // Rings round the circle's middle, 20 pixels apart: 6 riders on the first ring, 12 on the second, 18 on the third, ...
     private (float X, float Y) MiddleSpot(int i)
@@ -361,19 +288,6 @@ internal sealed partial class Royale
         {
             p.Taken = i % 2 == 1;
             p.Age = _random.Next(p.Taken ? Settings.PickupReturnFrames : Settings.PickupShowFrames);
-        }
-    }
-
-    private void Timers(RoyaleRider r)
-    {
-        _items.Tick(r);
-        if (r.RammingFrames > 0) r.RammingFrames--;
-        if (r.RamCooldown > 0) r.RamCooldown--;
-        r.HitFrames++;
-        if (r.SlowFrames > 0)
-        {
-            r.SlowFrames--;
-            r.Boat.Velocity = r.Boat.Velocity.Times(Settings.SlowDrag);
         }
     }
 

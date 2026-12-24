@@ -1,4 +1,4 @@
-// The built course, for the viewer's cameras and the battle royale's test: the view's own loader (CourseLoader.cs).
+// The built course, for the viewer's cameras: the view's own loader (CourseLoader.cs).
 using EmeraldExpansion.Mods.WaterRace.View;
 using Godot;
 

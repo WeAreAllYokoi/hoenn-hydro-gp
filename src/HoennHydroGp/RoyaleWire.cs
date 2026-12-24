@@ -58,23 +58,33 @@ internal enum ThingKind : byte
     /// <summary>A Poké Ball someone threw.</summary>
     ThrownBall,
 
-    /// <summary>An Electrode someone threw, on its way or floating.</summary>
+    /// <summary>An Electrode someone threw, floating.</summary>
     ThrownElectrode,
+
+    /// <summary>One on its way through the air.</summary>
+    FlyingElectrode,
 }
 
-/// <summary>What only a rider's own PC is told: their boat whole, and what they have. The boat is enough to drive it ahead of the server's
-/// answers except in a ram, a jump or an Electrode's slowing, which <see cref="Royale"/> moves it by and which aren't sent.</summary>
+/// <summary>What only a rider's own PC is told: what they have, and all that moves them, to drive them ahead of the server's answers.</summary>
 /// <param name="ControlsNumber">The number of the controls this frame was run with.</param>
+/// <param name="RamTarget">The number of the rider they ram at, or -1.</param>
+/// <param name="SlowFrames">Frames an Electrode still slows them.</param>
+/// <param name="Jump">The jump they are in, or null.</param>
 /// <param name="Boat">The boat (<see cref="BoatRace.Save"/>).</param>
-internal sealed record RiderOwn(uint ControlsNumber, float Health, int Dives, int Balls, int Electrodes, int DivingFrames, int[] Boat);
+internal sealed record RiderOwn(uint ControlsNumber, float Health, int Dives, int Balls, int Electrodes, int DivingFrames, int RammingFrames, int RamTarget, int SlowFrames,
+    JumpNow? Jump, int[] Boat);
 
 /// <summary>What every rider's PC is told alike: the circle, the riders, and what is on the water.</summary>
+/// <param name="Clock">Frames since GO.</param>
 /// <param name="Countdown">Frames until GO, or 0 once it has gone.</param>
 /// <param name="FramesToTurn">Frames until the circle turns.</param>
 /// <param name="Sunk">The ramps that are down, each with the frames until it is up again.</param>
-internal sealed record RoyaleFrame(RacePhase Phase, int Countdown, int FramesToTurn, (float X, float Y, float Radius) Circle,
+internal sealed record RoyaleFrame(RacePhase Phase, int Clock, int Countdown, int FramesToTurn, (float X, float Y, float Radius) Circle,
     (float X, float Y, float Radius) Next, IReadOnlyList<RiderNow> Riders, IReadOnlyList<Thing> Things, IReadOnlyList<(int Ramp, int Frames)> Sunk)
 {
+    // No jump
+    private const byte NoRamp = byte.MaxValue;
+
     /// <summary>How many frames a rider stays tinted after a hit; a longer time since isn't sent.</summary>
     public const int HitShows = 15;
 
@@ -88,6 +98,9 @@ internal sealed record RoyaleFrame(RacePhase Phase, int Countdown, int FramesToT
         using var packed = new MemoryStream();
         using var writer = new BinaryWriter(packed);
         writer.Write((byte)Phase);
+        // 24 bits: a long round with much health goes past 18 minutes
+        writer.Write((ushort)Clock);
+        writer.Write((byte)(Clock >> 16));
         writer.Write((ushort)Countdown);
         writer.Write((ushort)FramesToTurn);
         WriteCircle(writer, Circle);
@@ -137,6 +150,18 @@ internal sealed record RoyaleFrame(RacePhase Phase, int Countdown, int FramesToT
         writer.Write((byte)own.Balls);
         writer.Write((byte)own.Electrodes);
         writer.Write((byte)own.DivingFrames);
+        writer.Write((byte)own.RammingFrames);
+        writer.Write((sbyte)own.RamTarget);
+        writer.Write((byte)own.SlowFrames);
+        writer.Write((byte)(own.Jump?.Ramp ?? NoRamp));
+        if (own.Jump is { } jump)
+        {
+            writer.Write(jump.Along);
+            writer.Write(jump.Across);
+            writer.Write(jump.Speed);
+            writer.Write((byte)jump.Frames);
+        }
+
         foreach (int value in own.Boat)
         {
             // The sign goes to the lowest bit, so that a small number is short whichever it has
@@ -151,7 +176,7 @@ internal sealed record RoyaleFrame(RacePhase Phase, int Countdown, int FramesToT
     {
         using var reader = new BinaryReader(new MemoryStream(packed.ToArray()));
         var phase = (RacePhase)reader.ReadByte();
-        int countdown = reader.ReadUInt16(), toTurn = reader.ReadUInt16();
+        int clock = reader.ReadUInt16() | reader.ReadByte() << 16, countdown = reader.ReadUInt16(), toTurn = reader.ReadUInt16();
         var (circle, next) = (ReadCircle(reader), ReadCircle(reader));
         int count = reader.ReadByte();
         byte[] outs = reader.ReadBytes((count + 7) / 8);
@@ -166,14 +191,18 @@ internal sealed record RoyaleFrame(RacePhase Phase, int Countdown, int FramesToT
 
         uint number = reader.ReadUInt32();
         var leaving = (LeaveQuestion)reader.ReadByte();
-        var own = new RiderOwn(number, reader.ReadSingle(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte(),
+        var own = new RiderOwn(number, reader.ReadSingle(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte(),
+            reader.ReadSByte(), reader.ReadByte(), ReadJump(reader),
             reader.ReadMany(BoatRace.SavedSize, from =>
             {
                 int value = from.Read7BitEncodedInt();
                 return (int)((uint)value >> 1) ^ -(value & 1);
             }));
-        return (new RoyaleFrame(phase, countdown, toTurn, circle, next, riders, things, sunk), own, leaving);
+        return (new RoyaleFrame(phase, clock, countdown, toTurn, circle, next, riders, things, sunk), own, leaving);
     }
+
+    private static JumpNow? ReadJump(BinaryReader reader) => reader.ReadByte() is var ramp && ramp == NoRamp ? null
+        : new JumpNow(ramp, reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadByte());
 
     private static void WriteRider(BinaryWriter writer, RiderNow rider)
     {

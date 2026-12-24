@@ -74,12 +74,13 @@ internal sealed class RoyaleGame : ISharedGame<RoyaleControls, RoyaleShot>
     public RoyaleShot Snapshot(ReadOnlySpan<RoyaleControls> controls, bool isWaiting)
     {
         var phase = isWaiting ? RacePhase.Waiting : IsOver ? RacePhase.Over : _round.Countdown > 0 ? RacePhase.Countdown : RacePhase.Racing;
-        var frame = new RoyaleFrame(phase, _round.Countdown, _round.FramesToTurn, _round.Circle, _round.NextCircle, [.. _round.Riders.Select(Now)], [.. Things()],
+        var frame = new RoyaleFrame(phase, _round.Frame, _round.Countdown, _round.FramesToTurn, _round.Circle, _round.NextCircle, [.. _round.Riders.Select(Now)], [.. Things()],
             [.. Enumerable.Range(0, _round.Ramps.Count).Select(ramp => (ramp, _round.SunkFrames(ramp))).Where(sunk => sunk.Item2 > 0)]);
         var own = new RiderOwn[_round.Riders.Count];
         foreach (var (i, r) in _round.Riders.Index())
         {
-            own[i] = new RiderOwn(controls[i].Number, Math.Max(0, r.Health), r.Dives, r.Balls, r.Electrodes, r.DivingFrames, r.Boat.Save());
+            own[i] = new RiderOwn(controls[i].Number, Math.Max(0, r.Health), r.Dives, r.Balls, r.Electrodes, r.DivingFrames, r.RammingFrames,
+                r.RamTarget, r.SlowFrames, r.Jump?.Now, r.Boat.Save());
         }
 
         return new RoyaleShot(frame, frame.Pack(), own);
@@ -116,6 +117,6 @@ internal sealed class RoyaleGame : ISharedGame<RoyaleControls, RoyaleShot>
             _ => ThingKind.Electrode,
         }, pickup.X, pickup.Y)),
         .. _round.Balls.Select(ball => new Thing(ThingKind.ThrownBall, ball.X, ball.Y)),
-        .. _round.Electrodes.Select(electrode => new Thing(ThingKind.ThrownElectrode, electrode.X, electrode.Y)),
+        .. _round.Electrodes.Select(electrode => new Thing(electrode.Flying ? ThingKind.FlyingElectrode : ThingKind.ThrownElectrode, electrode.X, electrode.Y)),
     ];
 }

@@ -100,7 +100,8 @@ internal sealed class RaceRings
         };
     }
 
-    private static Node3D Model(string file)
+    /// <summary>A model of the kit's.</summary>
+    internal static Node3D Model(string file)
     {
         using var document = new GltfDocument();
         using var state = new GltfState();

@@ -26,6 +26,7 @@ internal sealed class RoyaleMode
     private readonly ServerCourse _server;
     private RoyaleCourse? _course;
     private RoyaleSettings _settings = new();
+    private volatile ElectrodePictures? _electrode;
 
     public RoyaleMode(Mod mod, ExpansionGame game, ServerCourse server)
     {
@@ -35,7 +36,7 @@ internal sealed class RoyaleMode
             Label = Name,
             Text = MiniGameText.For(Name, "riders"),
             Prepare = Prepare,
-            Play = (round, account) => new Part(_rounds.GetValue(round, New), account, _game),
+            Play = (round, account) => new Part(this, _rounds.GetValue(round, New), account),
         });
     }
 
@@ -54,7 +55,7 @@ internal sealed class RoyaleMode
             TimeSpan.FromSeconds(_mod.Settings.GetNumber("time-to-be-free"))) { Name = "royale" };
     }
 
-    private RoyaleRound New(MiniGameRound round) => new(new(round, new SharedRoundRules<RacerLook, RoyaleControls, RoyaleShot>
+    private RoyaleRound New(MiniGameRound round) => new(this, new(round, new SharedRoundRules<RacerLook, RoyaleControls, RoyaleShot>
     {
         Fewest = _settings.MinRiders,
         Start = riders =>
@@ -70,20 +71,21 @@ internal sealed class RoyaleMode
         Failed = (_, error) => _mod.Log.Error($"Battle royale {round.Id} stopped: {error}"),
     }));
 
-    // A round, with its riders' looks packed for their windows by the first game that asks. All are sent the same ones, and packing fifty
+    // A round, with what its riders' windows open with, packed by the first game that asks. All are sent the same, and packing fifty looks
     // takes milliseconds of a player's frame
-    private sealed class RoyaleRound(SharedRound<RacerLook, RoyaleControls, RoyaleShot> shared)
+    private sealed class RoyaleRound(RoyaleMode mode, SharedRound<RacerLook, RoyaleControls, RoyaleShot> shared)
     {
-        private readonly Lazy<byte[]> _looks = new(() => new RaceOpening(0, [.. shared.Players.Select(rider => rider.Player)]).Pack());
+        private readonly Lazy<byte[]> _opening = new(() => new RoyaleOpening(mode._settings.Health, mode._settings.DivesHeld, mode._course?.Ramps.Count > 0,
+            mode._electrode ?? ElectrodePictures.None, [.. shared.Players.Select(rider => rider.Player)]).Pack());
 
         public SharedRound<RacerLook, RoyaleControls, RoyaleShot> Shared => shared;
 
-        /// <summary>What the view of rider <paramref name="me"/> opens with: their number, then everyone's looks (<see cref="RaceOpening"/>).</summary>
-        public byte[] Opening(int me) => [(byte)me, .. _looks.Value];
+        /// <summary>What the view of rider <paramref name="me"/> opens with (<see cref="RoyaleOpening"/>).</summary>
+        public byte[] Opening(int me) => RoyaleOpening.For(me, _opening.Value);
     }
 
     // One player's part in a round
-    private sealed class Part(RoyaleRound royale, string account, ExpansionGame game) : MiniGamePlay
+    private sealed class Part(RoyaleMode mode, RoyaleRound royale, string account) : MiniGamePlay
     {
         // A frame goes out again after this many frames though it is the same one, for a window that has just come back
         private const int SendAgain = 30;
@@ -93,7 +95,12 @@ internal sealed class RoyaleMode
         private RoyaleShot? _sent;
         private int _sentAgo;
 
-        public override bool TryJoin(GuestContext context) => _round.TryJoin(account, RacerPicture.Read(context, game));
+        public override bool TryJoin(GuestContext context)
+        {
+            // Everyone on a server plays the same game with the same options, so the first to join reads them for all
+            mode._electrode ??= ElectrodeReading.Read(context, mode._game);
+            return _round.TryJoin(account, RacerPicture.Read(context, mode._game));
+        }
 
         public override void Miss() => _round.Miss(account);
 

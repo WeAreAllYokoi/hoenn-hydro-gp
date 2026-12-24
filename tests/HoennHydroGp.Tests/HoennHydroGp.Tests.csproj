@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\src\HoennHydroGp\BoatRace.cs;..\..\src\HoennHydroGp\Items.cs;..\..\src\HoennHydroGp\LeaveAsk.cs;..\..\src\HoennHydroGp\Ramps.cs;..\..\src\HoennHydroGp\OpenSea.cs;..\..\src\HoennHydroGp\SeaRoutes.cs;..\..\src\HoennHydroGp\Royale*.cs;..\..\src\HoennHydroGp\Race*.cs;..\..\src\HoennHydroGp\SharedRace.cs" Exclude="..\..\src\HoennHydroGp\RoyaleMode.cs;..\..\src\HoennHydroGp\RaceMode.cs;..\..\src\HoennHydroGp\RaceViewSource.cs;..\..\src\HoennHydroGp\RacerPicture.cs" LinkBase="Race" />
+    <Compile Include="..\..\src\HoennHydroGp\BoatRace.cs;..\..\src\HoennHydroGp\Items.cs;..\..\src\HoennHydroGp\LeaveAsk.cs;..\..\src\HoennHydroGp\BoatPrediction.cs;..\..\src\HoennHydroGp\Ramps.cs;..\..\src\HoennHydroGp\OpenSea.cs;..\..\src\HoennHydroGp\SeaRoutes.cs;..\..\src\HoennHydroGp\Royale*.cs;..\..\src\HoennHydroGp\Race*.cs;..\..\src\HoennHydroGp\SharedRace.cs" Exclude="..\..\src\HoennHydroGp\RoyaleMode.cs;..\..\src\HoennHydroGp\RaceMode.cs;..\..\src\HoennHydroGp\RacerPicture.cs" LinkBase="Race" />
     <EmbeddedResource Include="..\..\src\CourseBuilder\rings.json" LogicalName="rings.json" />
     <EmbeddedResource Include="..\..\src\CourseBuilder\ramps.json" LogicalName="ramps.json" />
     <EmbeddedResource Include="..\..\src\CourseBuilder\course-maps.json" LogicalName="course-maps.json" />
