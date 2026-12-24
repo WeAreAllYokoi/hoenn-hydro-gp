@@ -85,7 +85,7 @@ The course is then in `mod_cache/water-race/course` of the document's user data 
 ## On a game server
 
 Players sign up with RACE in the Start menu, which only a game server's players have, and keep playing until enough are waiting.
-While they race, their game stands still where they were.
+While they race, their game stands still where they were, and says the race is about to begin until it has loaded.
 
 The server runs the race: the boats, the walls, the items, the clock and the places. A player's PC sends only the buttons held.
 One racer's game runs the race inside its own frames, and another takes over if that one leaves, stops or runs slowly. A

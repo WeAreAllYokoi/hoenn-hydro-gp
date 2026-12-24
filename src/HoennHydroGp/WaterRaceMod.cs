@@ -34,7 +34,7 @@ public sealed class WaterRaceMod : IMod
             ProvideView(mod);
         }
 
-        game.Functions.Require(RacerPicture.GameFunctions);
+        game.Functions.Require([.. RacerPicture.GameFunctions, .. RaceSignUps.GameFunctions]);
         if (Environment.GetEnvironmentVariable("WATER_RACE_TEST") is not null)
         {
             KeepRacer(mod, game);

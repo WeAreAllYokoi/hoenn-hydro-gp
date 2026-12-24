@@ -8,7 +8,6 @@ using ADMG101.ModApi.Presentation;
 using ADMG101.ModApi.Servers;
 using ADMG101.ModApi.Views;
 using EmeraldExpansion.Sdk;
-using EmeraldExpansion.Sdk.Scripts;
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
@@ -19,7 +18,7 @@ namespace EmeraldExpansion.Mods.WaterRace;
 /// games then run the race between them (<see cref="RaceRound"/>), each tells its player's window how it goes, and the server is given
 /// its results.
 /// </summary>
-internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
+internal sealed partial class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
 {
     private const string Answer = "VAR_RESULT";
 
@@ -49,15 +48,6 @@ internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
     // A frame of the race goes out again after this many frames though it is the same one, for a window that has just come back
     private const int SendAgain = 30;
 
-    // How a player's race goes on, as the race script reads it
-    private enum Going : uint
-    {
-        Done,
-        On,
-        Left,
-        NotShown,
-    }
-
     // What the mod keeps for one player's game: a game server runs many at once
     private sealed class Player
     {
@@ -66,6 +56,8 @@ internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
         public bool IsAnswering;
         public RaceRound? Race;
         public bool IsRacing;
+        // The race has been on their screen: before that it loads
+        public bool HasSeenRace;
         public int BusyFrames;
         public int UnknownFrames;
         public int FramesSinceRace = SoonestMenu;
@@ -137,51 +129,6 @@ internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
         {
             _game.Scripts.Run(context, "race-menu");
         }
-    }
-
-    private void DefineScripts(GameScripts scripts)
-    {
-        var isWaiting = scripts.Native("is-waiting", call => call.SetVar(Answer, Me.IsSignedUp ? 1u : 0u));
-        var look = scripts.Native("look-for-race", call => call.SetVar(Answer, (Me.IsSignedUp = Server.Look()) ? 1u : 0u));
-        var stop = scripts.Native("stop-looking", _ => StopLooking());
-        scripts.Define("race-menu", s => s
-            .LockAll()
-            .CallNative(isWaiting)
-            .GotoIf(Answer, Comparison.Equal, 1, s.Label("waiting"))
-            .MsgBox("Look for a RACE?", MessageBox.YesNo)
-            .GotoIf(Answer, Comparison.Equal, 0, s.Label("done"))
-            .CallNative(look)
-            .GotoIf(Answer, Comparison.Equal, 0, s.Label("done"))
-            .MsgBox(@"Keep exploring until more racers\nare found.", MessageBox.Default)
-            .Goto(s.Label("done"))
-            .Mark(s.Label("waiting"))
-            .MsgBox(@"You’re waiting for racers.\nStop looking for a RACE?", MessageBox.YesNo)
-            .GotoIf(Answer, Comparison.Equal, 0, s.Label("done"))
-            .CallNative(stop)
-            .MsgBox("You stopped looking.", MessageBox.Default)
-            .Mark(s.Label("done"))
-            .ReleaseAll()
-            .End());
-
-        // Nothing walks or finds the player while a script holds the field, so the race is one
-        var isRacing = scripts.Native("is-racing", call => call.SetVar(Answer, (uint)Go()));
-        scripts.Define("race", s => s
-            .LockAll()
-            .Mark(s.Label("racing"))
-            .Delay(1)
-            .CallNative(isRacing)
-            .GotoIf(Answer, Comparison.Equal, (int)Going.On, s.Label("racing"))
-            .GotoIf(Answer, Comparison.Equal, (int)Going.Left, s.Label("left"))
-            .GotoIf(Answer, Comparison.Equal, (int)Going.NotShown, s.Label("not-shown"))
-            .Goto(s.Label("done"))
-            .Mark(s.Label("left"))
-            .MsgBox("You left the RACE.", MessageBox.Default)
-            .Goto(s.Label("done"))
-            .Mark(s.Label("not-shown"))
-            .MsgBox("The RACE couldn’t be shown.", MessageBox.Default)
-            .Mark(s.Label("done"))
-            .ReleaseAll()
-            .End());
     }
 
     // After every frame of a player's game, in the field or not: the server calls players and starts races only as their games ask it
@@ -280,6 +227,7 @@ internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
         switch (Views.Status)
         {
             case ViewStatus.Shown:
+                me.HasSeenRace = true;
                 race.Show(Account);
                 break;
             case ViewStatus.CantShow:
@@ -358,7 +306,7 @@ internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
         _mod.Log.Info($"Race {round.Id}: {string.Join(", ", racers)}.");
     }
 
-    // The race script asks this each frame, and gives the player their game back once it isn't On
+    // The race script asks this each frame, and gives the player their game back once it is neither Loading nor On
     private Going Go()
     {
         var me = Me;
@@ -387,9 +335,10 @@ internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
             }
 
             Free(me);
+            return ending;
         }
 
-        return ending;
+        return me.HasSeenRace ? Going.On : Going.Loading;
     }
 
     private void StopLooking()
@@ -418,7 +367,7 @@ internal sealed class RaceSignUps : IServerMiniGamesUser, IGameViewsUser
             Views.Close();
         }
 
-        (me.IsSignedUp, me.Race, me.IsRacing, me.UnknownFrames) = (false, null, false, 0);
+        (me.IsSignedUp, me.Race, me.IsRacing, me.HasSeenRace, me.UnknownFrames) = (false, null, false, false, 0);
         (me.HasView, me.Leaving, me.HasClosed, me.Ending, me.SceneFrames, me.ResultsFrames, me.Sent) = (false, LeaveQuestion.None, false, Going.On, 0, 0, null);
     }
 
