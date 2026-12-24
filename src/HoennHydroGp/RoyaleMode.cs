@@ -49,6 +49,12 @@ internal sealed class RoyaleMode
         }
 
         _settings = RoyaleSettings.From(_mod.Settings);
+        if (_settings.Points is null)
+        {
+            _mod.Log.Error($"No battle royales: Points for each place has to be whole numbers from 0 to {RoyaleEnd.MostPoints} with commas between them, not \"{_mod.Settings.GetString("royale-points")}\".");
+            return null;
+        }
+
         byte[]? ramps = _mod.Settings.GetEnum("ramps") == 0 ? null : _mod.ReadFile("ramps.json");
         _course = new RoyaleCourse(course.Walls, _mod.ReadFile("course-maps.json"), ramps);
         return new MiniGameRules(_settings.MinRiders, _settings.MaxRiders, TimeSpan.FromSeconds(_mod.Settings.GetNumber("wait-for-more")),
@@ -58,6 +64,9 @@ internal sealed class RoyaleMode
     private RoyaleRound New(MiniGameRound round) => new(this, new(round, new SharedRoundRules<RacerLook, RoyaleControls, RoyaleShot>
     {
         Fewest = _settings.MinRiders,
+        Points = _settings.Points ?? [],
+        // The question comes up a moment after the round, and its time starts then
+        TieBattles = _settings.TieAnswer is { } answer ? answer + TimeSpan.FromSeconds(RoyaleSeat.BeforeAsking / 60.0) : null,
         Start = riders =>
         {
             var course = _course ?? throw new InvalidOperationException("Only a game server has battle royales.");
@@ -67,7 +76,7 @@ internal sealed class RoyaleMode
             return new RoyaleGame(course.Round(_settings, seed), riders.Count, RoyaleCourse.Area);
         },
         Finished = (_, results) => _mod.Log.Info($"Battle royale {round.Id}: "
-            + $"{string.Join(", ", results.Select(result => $"{result.Place?.ToString() ?? "-"} {result.Account}"))}."),
+            + $"{string.Join(", ", results.Select(result => $"{result.Place?.ToString() ?? "-"} {result.Account} +{result.Points}"))}."),
         Failed = (_, error) => _mod.Log.Error($"Battle royale {round.Id} stopped: {error}"),
     }));
 
@@ -93,6 +102,8 @@ internal sealed class RoyaleMode
         private readonly SharedRound<RacerLook, RoyaleControls, RoyaleShot> _round = royale.Shared;
         private readonly RoyaleSeat _seat = new();
         private RoyaleShot? _sent;
+        private RoyaleEnd? _end;
+        private bool _isFinal;
         private int _sentAgo;
 
         public override bool TryJoin(GuestContext context)
@@ -128,17 +139,42 @@ internal sealed class RoyaleMode
 
             int me = _round.NumberOf(account);
             bool isOut = _round.Latest?.Frame.Riders[me].IsOut ?? false;
-            var (controls, turn) = _seat.Step(view.Controls, view.ControlsNumber, isOut, state == SharedRoundState.Over);
+            var (controls, turn) = _seat.Step(view.Controls, view.ControlsNumber, isOut, state == SharedRoundState.Over, _round.TieOf(account));
+            if (_seat.Answered is { } battles)
+            {
+                _round.AnswerTie(account, battles);
+            }
+
             _round.Frame(account, controls);
-            if (_round.Latest is { } shot && (shot != _sent || ++_sentAgo >= SendAgain))
+            bool isNew = state == SharedRoundState.Over && End();
+            if (_round.Latest is { } shot && (isNew || shot != _sent || ++_sentAgo >= SendAgain))
             {
                 (_sent, _sentAgo) = (shot, 0);
-                view.Send(shot.For(me, _seat.Leaving));
+                view.Send(shot.For(me, _seat.Leaving, _end));
             }
 
             return turn;
         }
 
+        public override MiniGameOutcome? Outcome() => _round.OutcomeOf(account);
+
         public override IReadOnlyList<MiniGameResult>? Close() => _round.Close(account);
+
+        // How the round ends for them as it is now. True when that is news
+        private bool End()
+        {
+            // Settled is read first: results read after it are the final ones
+            bool isFinal = _round.IsSettled;
+            var (tie, answer) = (_round.TieOf(account), _seat.Battling);
+            if (_end is { } end && (end.Tie, end.Answer, _isFinal) == (tie, answer, isFinal))
+            {
+                return false;
+            }
+
+            _isFinal = isFinal;
+            _end = new RoyaleEnd([.. _round.Results.Select(result => new RoyaleResult(_round.NumberOf(result.Account), result.Place ?? 0,
+                isFinal || result.Place != 1 ? result.Points : null))], tie, _round.TiesWith(account) is { } other ? _round.NumberOf(other) : -1, answer);
+            return true;
+        }
     }
 }

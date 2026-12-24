@@ -9,11 +9,16 @@ namespace EmeraldExpansion.Mods.WaterRace.View;
 /// <param name="Riding">What a rider still in has; null once they are out or the round is over.</param>
 /// <param name="Left">The riders left of all, or the rider's own place once they have one.</param>
 /// <param name="FramesToTurn">Frames until the circle gets where it is going.</param>
-/// <param name="MayLeave">Whether the engine's button leaves, as it does for a rider who is out and watches.</param>
+/// <param name="LeaveButton">What the player calls the button that leaves, for a rider who is out and watches. Null for everyone else, and empty when no button is set.</param>
 /// <param name="Countdown">3, 2, 1 or GO!, or nothing.</param>
+/// <param name="Message">The message box, or null while there is none.</param>
 /// <param name="Results">The results, or null until they show.</param>
-internal sealed record RoyaleHudFrame(HudRiding? Riding, string Left, int FramesToTurn, HudSea Sea, bool MayLeave, string Countdown, LeaveQuestion Leaving,
+internal sealed record RoyaleHudFrame(HudRiding? Riding, string Left, int FramesToTurn, HudSea Sea, string? LeaveButton, string Countdown, HudMessage? Message,
     ResultsPage? Results);
+
+/// <summary>What the message box says.</summary>
+/// <param name="Answer">The answer the rider is on, or None when it asks nothing.</param>
+internal sealed record HudMessage(string Text, LeaveQuestion Answer);
 
 /// <summary>Everything in the corners that goes once a rider is out.</summary>
 /// <param name="Health">Their health, 0 to 1.</param>
@@ -108,15 +113,15 @@ internal sealed class RoyaleHud : IDisposable
         }
 
         // The winner's picture has only their place
-        if (frame.Riding is not null || frame.MayLeave)
+        if (frame.Riding is not null || frame.LeaveButton is not null)
         {
             DrawMap(frame, right);
         }
 
         Write(6, bottom - 20, frame.Left);
-        if (frame.MayLeave)
+        if (frame.LeaveButton is { Length: > 0 } button)
         {
-            const string leave = "B Leave";
+            string leave = $"{button} Leave";
             Write(right - 6 - _pictures.Width(leave), bottom - 20, leave);
         }
 
@@ -128,9 +133,14 @@ internal sealed class RoyaleHud : IDisposable
             _control.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         }
 
-        if (frame.Leaving != LeaveQuestion.None)
+        float top = Mathf.Floor(_grid.Y - ScreenHeight);
+        if (frame.Message is { Answer: LeaveQuestion.None } said)
         {
-            HudWindows.Ask(_pictures, _control, left, Mathf.Floor(_grid.Y - ScreenHeight), "Leave the ROYALE?", frame.Leaving);
+            _pictures.Message(_control, left, top, said.Text);
+        }
+        else if (frame.Message is { } asked)
+        {
+            HudWindows.Ask(_pictures, _control, left, top, asked.Text, asked.Answer);
         }
     }
 

@@ -145,7 +145,7 @@ internal enum RacerDoing : byte
 internal readonly record struct RacerNow(int X, int Y, int Degrees, int Tilt, RacerDoing Doing, int BoostFrames, int SpinFrames, int SafeFrames,
     int Hits, int Rings, int Place, int FinishedAt);
 
-/// <summary>"Leave the RACE?": the answer a player is on, or None while they aren't asked.</summary>
+/// <summary>A question such as "Leave the RACE?": the answer a player is on, or None while they aren't asked.</summary>
 internal enum LeaveQuestion : byte
 {
     None,

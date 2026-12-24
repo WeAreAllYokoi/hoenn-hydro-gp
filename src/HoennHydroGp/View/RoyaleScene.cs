@@ -3,6 +3,7 @@
 
 using ADMG101.ModApi.Godot;
 using ADMG101.ModApi.Views;
+using EmeraldExpansion.Sdk.MiniGames;
 using Godot;
 
 namespace EmeraldExpansion.Mods.WaterRace.View;
@@ -59,6 +60,8 @@ internal sealed class RoyaleScene : ICourseScene<Node3D>
     private LoadedCourse<Node3D>? _course;
     private RiderOwn? _own;
     private LeaveQuestion _leaving;
+    private RoyaleEnd? _end;
+    private bool _wasTied;
     private double _steps, _tick, _rampTick;
     private Pose _before, _now, _drawn;
     private Vector3 _glide;
@@ -118,7 +121,8 @@ internal sealed class RoyaleScene : ICourseScene<Node3D>
     /// <inheritdoc/>
     public void Receive(long frame, ReadOnlySpan<byte> state)
     {
-        (var round, var own, _leaving) = RoyaleFrame.Unpack(state);
+        (var round, var own, _leaving, _end) = RoyaleFrame.Unpack(state);
+        _wasTied |= _end is { Tie: not SharedTie.None };
         _frames.Add(frame, _flights.Follow(round, _me));
         _own = own;
         var me = round.Riders[_me];
@@ -318,9 +322,10 @@ internal sealed class RoyaleScene : ICourseScene<Node3D>
         bool isOver = round.Phase == RacePhase.Over;
         _overSince ??= isOver ? ViewClock.Now : null;
         ResultsPage? results = null;
-        if (_overSince is { } since && ViewClock.Now - since > BeforeResults)
+        // A tied rider has been asked meanwhile, so theirs come as soon as it is settled
+        if (_end is { Tie: SharedTie.None } end && (_wasTied || (_overSince is { } since && ViewClock.Now - since > BeforeResults)))
         {
-            var lines = Results(round);
+            var lines = Results(end);
             _scroll.Step(frame.Controls, lines.Count);
             results = new ResultsPage(lines, _scroll.First, true, (int)_tick);
         }
@@ -343,15 +348,31 @@ internal sealed class RoyaleScene : ICourseScene<Node3D>
         (Vector2, float) OnSea((float X, float Y, float Radius) ring) => (Flat(ring.X, ring.Y), ring.Radius * RaceCourse.UnitsPerPixel);
         var sea = new HudSea(isOut ? null : Flat(x, y), [.. round.Riders.Index().Where(other => !other.Item.IsOut && other.Index != _me).Select(other => Flat(other.Item.X, other.Item.Y))],
             OnSea(circle), OnSea(round.Next));
-        _hud.Show(new RoyaleHudFrame(riding, place > 0 ? $"{HudWindows.Ordinal(place)}/{riders}" : $"{left}/{riders}", round.FramesToTurn, sea, isOut && !isOver, countdown, _leaving, results));
+        _hud.Show(new RoyaleHudFrame(riding, place > 0 ? $"{HudWindows.Ordinal(place)}/{riders}" : $"{left}/{riders}", round.FramesToTurn, sea, isOut && !isOver ? frame.NameOf(ViewControlInput.Bottom) : null, countdown, Message(), results));
     }
 
     private Vector2 Flat(float x, float y) => RaceGround.Flat(_sea.Ground.World(x, y));
 
-    // Everyone by their place, the one never out first, and those who left while still in last, without one
-    private List<ResultLine> Results(RoyaleFrame round) => [.. round.Riders.Select((rider, i) => (Place: rider.IsOut ? rider.Place : 1, Name: _opening.Riders[i].Name, IsMe: i == _me))
-        .OrderBy(line => line.Place == 0 ? int.MaxValue : line.Place)
-        .Select(line => new ResultLine(line.Place == 0 ? null : line.Place, line.Name, line.Place == 0 ? "-----" : "", line.IsMe))];
+    // Whether to leave, or what becomes of a tie
+    private HudMessage? Message()
+    {
+        if (_leaving != LeaveQuestion.None)
+        {
+            return new HudMessage("Leave the ROYALE?", _leaving);
+        }
+
+        string other = _end is { Other: >= 0 and var i } ? _opening.Riders[i].Name : "";
+        return _end switch
+        {
+            { Tie: SharedTie.Asked, Answer: not LeaveQuestion.None and var answer } => new HudMessage($"You tied with {other} for 1st!\nSettle it with a battle?", answer),
+            { Tie: SharedTie.Waiting } => new HudMessage($"Waiting for {other}’s answer…", LeaveQuestion.None),
+            { Tie: SharedTie.Challenged } => new HudMessage($"{other} wants to battle for 1st!", LeaveQuestion.None),
+            _ => null,
+        };
+    }
+
+    private List<ResultLine> Results(RoyaleEnd end) => [.. end.Results.Select(result => new ResultLine(result.Place == 0 ? null : result.Place, _opening.Riders[result.Rider].Name,
+        result switch { { Place: 0 } => "-----", { Points: null } => "", { Points: 0 } => "0", _ => $"+{result.Points}" }, result.Rider == _me))];
 
     public void Dispose() => _hud.Dispose();
 }

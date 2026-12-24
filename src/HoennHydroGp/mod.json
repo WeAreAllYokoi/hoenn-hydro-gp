@@ -12,7 +12,7 @@
   "short_description": "Boat races across Hoenn's sea. Based on Infinite Turbo Boat, CC BY-NC-SA 3.0.",
   "description": "Boat races across Hoenn's sea. Based on Infinite Turbo Boat, CC BY-NC-SA 3.0.",
   "dependencies": [
-    "emerald-expansion-sdk:^0.2.27"
+    "emerald-expansion-sdk:^0.2.30"
   ],
   "config_schema": {
     "options": [
@@ -32,6 +32,12 @@
         "description": "A battle royale can start with this many." },
       { "id": "most-riders", "name": "Most riders", "type": "Number", "min": 2, "max": 50, "step": 1, "default": 50,
         "description": "A battle royale starts at once when this many are waiting." },
+      { "id": "royale-points", "name": "Points for each place", "type": "String", "default": "10, 8, 6, 5, 4, 3, 2, 1",
+        "description": "The winner's first. Riders who tie share the points of their places." },
+      { "id": "tie-battles", "name": "Tie battles", "type": "Enum", "options": ["Off", "On"], "default": "On",
+        "description": "Whether two riders who tie for 1st can settle it with a Pokémon battle." },
+      { "id": "tie-answer", "name": "Time to answer", "type": "Number", "min": 5, "max": 60, "step": 1, "default": 15,
+        "description": "Seconds two riders who tie for 1st have to choose the battle." },
       { "id": "ramps", "name": "Ramps", "type": "Enum", "options": ["Off", "On"], "default": "On",
         "description": "Whether the battle royale's sea has ramps." },
       { "id": "royale-minutes", "name": "Battle royale's length", "type": "Number", "min": 1, "max": 15, "step": 1, "default": 5,

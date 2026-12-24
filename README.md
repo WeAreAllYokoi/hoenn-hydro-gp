@@ -115,6 +115,9 @@ free too, and these:
 | Battle royale | Off | Whether players can sign up for battle royales. |
 | Fewest riders | 16 | A battle royale can start with this many, from 2 to 50. If it is more than Most riders, it counts for both. |
 | Most riders | 50 | A battle royale starts at once when this many are waiting, up to 50. |
+| Points for each place | 10, 8, 6, 5, 4, 3, 2, 1 | The winner's first, up to 65,534 each. Places after the last get none, and with nothing here nobody does. |
+| Tie battles | On | Whether two riders who tie for 1st can settle it with a Pokémon battle. |
+| Time to answer | 15 | How many seconds the two have to choose the battle, from 5 to 60. |
 | Ramps | On | Whether the sea has ramps. |
 | Battle royale's length | 5 | How many minutes the circle takes to close, from 1 to 15. |
 | Damage outside the circle | 100 | In percent of the usual, from 10 to 500. The usual starts at 2 health a second and ends at 25. |
@@ -126,6 +129,11 @@ free too, and these:
 | Electrode's damage | 5 | The health a thrown Electrode takes, up to 1,000. |
 | Dives held | 2 | The most dives a rider can hold, up to 5. |
 | Dives, Poké Balls, Electrode and Boosts on the sea | 10, 16, 3 and 8 | How many of each can float there at once, besides thrown ones: up to 18, 24, 6 and 14. |
+
+The server keeps each player's points and adds every round's to them. Riders who tie share the points of the places they cover, rounded
+down. If two tie for 1st, both are asked whether to settle it with a battle, and one yes is enough: the winner comes 1st and the loser
+2nd. The tie stands if nobody says yes in time, if one of them leaves before that, if the battle can't start or has no winner, or if one of
+them has no Pokémon that can battle.
 
 For testing, `RACE_SECONDS=<whole seconds>` in the server's environment makes races shorter than their four minutes, and
 `RACE_STAND_INS=<racers>` (up to 16) fills each race up to that many with stand-ins, which drive the players' boats too.

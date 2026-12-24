@@ -1,4 +1,5 @@
 using EmeraldExpansion.Mods.WaterRace;
+using EmeraldExpansion.Sdk.MiniGames;
 using Xunit;
 
 namespace HoennHydroGp.Tests;
@@ -39,7 +40,8 @@ public class RoyaleGameTests
 
             game.Step(controls);
             var shot = game.Snapshot(controls, isWaiting: false);
-            var (read, own, leaving) = RoyaleFrame.Unpack(shot.For(3, LeaveQuestion.No));
+            var (read, own, leaving, end) = RoyaleFrame.Unpack(shot.For(3, LeaveQuestion.No));
+            Assert.Null(end);
             Assert.Equal(LeaveQuestion.No, leaving);
             Assert.Equal((shot.Frame.Phase, shot.Frame.Clock, shot.Frame.Countdown, shot.Frame.FramesToTurn), (read.Phase, read.Clock, read.Countdown, read.FramesToTurn));
             Assert.Equal(shot.Frame.Sunk, read.Sunk);
@@ -79,8 +81,17 @@ public class RoyaleGameTests
     [Fact]
     public void TheMostRidersFitInAFrameWhateverHappensAndHoweverTheServerIsSet()
     {
-        // Everyone boosting and in the air at once, every ball held thrown, every pickup showing, every ramp down, and as many Electrode as may float, one of them
-        // still in the air
+        var (frame, sent) = Largest(ridersIn: 50);
+        Assert.InRange(sent.Length, 1500, MostBytes);
+        var read = RoyaleFrame.Unpack(sent).Frame;
+        Assert.Equal(frame.Things.Count, read.Things.Count);
+        Assert.Equal(frame.Riders, read.Riders);
+    }
+
+    // What the first rider is sent with everyone still in boosting and in the air at once, every ball held thrown, every pickup showing, every ramp down, and as
+    // many Electrode as may float, one of them still in the air
+    private static (RoyaleFrame Frame, byte[] Sent) Largest(int ridersIn)
+    {
         var settings = RoyaleSettings.From(new ModSettings("max"));
         Assert.Equal(50, settings.MaxRiders);
         Thing[] things =
@@ -91,25 +102,59 @@ public class RoyaleGameTests
             .. Many(ThingKind.Electrode, settings.ElectrodePickups),
         ];
         var frame = new RoyaleFrame(RacePhase.Racing, 1 << 20, 0, 3000, (1000, 1000, 370), (1000, 1000, 310),
-            [.. Enumerable.Range(0, settings.MaxRiders).Select(i => new RiderNow(false, 0, i, i, 359, Everything, -28, 0, 255, 60))],
+            [.. Enumerable.Range(0, settings.MaxRiders).Select(i => i < ridersIn ? new RiderNow(false, 0, i, i, 359, Everything, -28, 0, 255, 60) : new RiderNow(true, i + 1))],
             things, [.. Enumerable.Range(0, Ramps.Count).Select(ramp => (ramp, 300))]);
         var own = new RiderOwn(uint.MaxValue, 100, 2, 3, 1, 60, 24, 49, 90, new JumpNow(28, 1, 2, 3, 40), [.. Enumerable.Repeat(int.MinValue, BoatRace.SavedSize)]);
-        byte[] sent = [.. frame.Pack(), .. RoyaleFrame.Pack(own, LeaveQuestion.Yes)];
-        Assert.InRange(sent.Length, 1500, MostBytes);
-        var read = RoyaleFrame.Unpack(sent).Frame;
-        Assert.Equal(things.Length, read.Things.Count);
-        Assert.Equal(frame.Riders, read.Riders);
+        return (frame, [.. frame.Pack(), .. RoyaleFrame.Pack(own, LeaveQuestion.Yes)]);
 
         static IEnumerable<Thing> Many(ThingKind kind, int count) => Enumerable.Repeat(new Thing(kind, 1000, 1000), count);
     }
 
     [Fact]
+    public void TheEndReadsBackAsItWasSentAndFits()
+    {
+        var (_, game) = New(50);
+        var end = new RoyaleEnd([.. Enumerable.Range(0, 50).Select(i => new RoyaleResult(49 - i, i < 2 ? 1 : i < 48 ? i + 1 : 0, i < 2 ? null : i == 5 ? RoyaleEnd.MostPoints : 0))],
+            SharedTie.Asked, 48, LeaveQuestion.No);
+        byte[] sent = game.Snapshot(new RoyaleControls[50], isWaiting: false).For(7, LeaveQuestion.None, end);
+        var read = RoyaleFrame.Unpack(sent).End;
+        Assert.NotNull(read);
+        Assert.Equal(end.Results, read.Results);
+        Assert.Equal((end.Tie, end.Other, end.Answer), (read.Tie, read.Other, read.Answer));
+        // The last frame of a round has one rider still in, or none, and may have all else there is
+        Assert.InRange(Largest(ridersIn: 1).Sent.Length + end.Pack().Length, 1500, MostBytes);
+        Assert.Equal(-1, RoyaleFrame.Unpack(game.Snapshot(new RoyaleControls[50], false).For(0, LeaveQuestion.None, new RoyaleEnd([]))).End?.Other);
+    }
+
+    [Theory]
+    [InlineData("10, 8,6", new[] { 10, 8, 6 })]
+    [InlineData(" ", new int[0])]
+    [InlineData("65534,0", new[] { 65534, 0 })]
+    [InlineData("10, 8,", null)]
+    [InlineData("10, -8", null)]
+    [InlineData("65535", null)]
+    [InlineData("ten", null)]
+    [InlineData("1.5", null)]
+    public void ThePointsAreReadAsTheServersOwnerWroteThem(string written, int[]? points)
+    {
+        var chosen = new ModSettings("default") { Texts = { ["royale-points"] = written } };
+        Assert.Equal(points, RoyaleSettings.From(chosen).Points);
+    }
+
+    [Fact]
+    public void WithTieBattlesOffNobodyIsAsked()
+    {
+        Assert.Null(RoyaleSettings.From(new ModSettings("default") { Texts = { ["tie-battles"] = "Off" } }).TieAnswer);
+    }
+
+    [Fact]
     public void AServersOwnSettingsReachTheRound()
     {
-        var chosen = RoyaleSettings.From(new ModSettings("default", ("royale-minutes", 13), ("circle-damage", 10), ("fewest-riders", 20), ("most-riders", 10)));
+        var chosen = RoyaleSettings.From(new ModSettings("default", ("royale-minutes", 13), ("circle-damage", 10), ("fewest-riders", 20), ("most-riders", 10), ("tie-answer", 40)));
         Assert.Equal(13 * 60 * 60, chosen.Stages.Sum(stage => stage.Frames));
         Assert.Equal([0.2f, 0.4f, 0.6f, 1, 1.5f, 2.5f], chosen.Stages.Select(stage => MathF.Round(stage.DamagePerSecond, 3)));
         Assert.Equal((20, 20), (chosen.MinRiders, chosen.MaxRiders));
+        Assert.Equal(TimeSpan.FromSeconds(40), chosen.TieAnswer);
         var least = RoyaleSettings.From(new ModSettings("min"));
         Assert.Equal((0, 0, 0, 0, 0), (least.RamDamage, least.BallDamage, least.ElectrodeDamage, least.RamCooldownFrames, least.DivesHeld));
     }
@@ -195,7 +240,8 @@ public class RoyaleGameTests
     {
         var (own, chosen) = (new RoyaleSettings(), RoyaleSettings.From(new ModSettings("default")));
         Assert.Equal(own.Stages, chosen.Stages);
-        Assert.Equal(own, chosen with { Stages = own.Stages });
+        Assert.Equal(own.Points, chosen.Points);
+        Assert.Equal(own, chosen with { Stages = own.Stages, Points = own.Points });
     }
 
     [Fact]

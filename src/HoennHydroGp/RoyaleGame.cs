@@ -15,8 +15,8 @@ internal readonly record struct RoyaleControls(ushort Held, int Rams, int Dives,
 /// <summary>A frame as it goes to the riders' PCs: what all are told, and what each is told alone.</summary>
 internal sealed record RoyaleShot(RoyaleFrame Frame, byte[] Shared, IReadOnlyList<RiderOwn> Own)
 {
-    /// <summary>What rider <paramref name="rider"/>'s PC is sent.</summary>
-    public byte[] For(int rider, LeaveQuestion leaving) => [.. Shared, .. RoyaleFrame.Pack(Own[rider], leaving)];
+    /// <summary>What rider <paramref name="rider"/>'s PC is sent, with <paramref name="end"/> once the round is over.</summary>
+    public byte[] For(int rider, LeaveQuestion leaving, RoyaleEnd? end = null) => [.. Shared, .. RoyaleFrame.Pack(Own[rider], leaving), .. end?.Pack() ?? []];
 }
 
 /// <summary>One round of the battle royale, from its countdown to its last rider, with what the riders' PCs are told of it.</summary>

@@ -3,6 +3,7 @@
 //
 // ROYALE_PICTURES: the folder royale_pictures.py wrote Electrode's pictures to. ROYALE_RIDERS: riders in the round (16). ROYALE_SEED: the
 // round's random seed. ROYALE_PACE: runs the circle that many times faster. ROYALE_STOCK=1: every rider starts with all they can hold.
+// ROYALE_TIE: ends the round with the player and the runner-up both in 1st place, asked, waiting, challenged or none, as a server would say.
 // ROYALE_SHOTS=1: saves a picture the first time the player reaches each state, and closes the window once the results have shown.
 using ADMG101.ModApi.Godot;
 using ADMG101.ModApi.Views;
@@ -78,7 +79,7 @@ public partial class RoyaleDrive : TestDrive
                 (Royale.KeyDive, ViewButtons.LeftShoulder), (Royale.KeyElectrode, ViewButtons.Top));
         }
 
-        (_controls[0], var turn) = seat.Step(controls, number, me.IsOut, game.IsOver);
+        (_controls[0], var turn) = seat.Step(controls, number, me.IsOut, game.IsOver, Tie(game));
         _isDone |= turn != MiniGameTurn.On;
         for (int i = 1; i < _controls.Length; i++)
         {
@@ -94,7 +95,28 @@ public partial class RoyaleDrive : TestDrive
             game.Step(_controls);
         }
 
-        return game.Snapshot(_controls, isWaiting).For(0, seat.Leaving);
+        return game.Snapshot(_controls, isWaiting).For(0, seat.Leaving, game.IsOver ? End(game, seat) : null);
+    }
+
+    private static SharedTie Tie(RoyaleGame game) => game.IsOver && Enum.TryParse(OS.GetEnvironment("ROYALE_TIE"), ignoreCase: true, out SharedTie tie) ? tie : SharedTie.None;
+
+    // What the server's round would say of the end
+    private static RoyaleEnd End(RoyaleGame game, RoyaleSeat seat)
+    {
+        var points = new RoyaleSettings().Points ?? [];
+        var places = game.Results();
+        bool isTied = OS.GetEnvironment("ROYALE_TIE") != "";
+        int other = places.First(result => result.Player != 0).Player;
+        if (isTied)
+        {
+            places = [new SharedGameResult(0, 1, ""), new SharedGameResult(other, 1, ""), .. places.Where(result => result.Player != 0 && result.Player != other)
+                .Select((result, i) => result with { Place = result.Place is null ? null : i + 3 })];
+        }
+
+        var tie = Tie(game);
+        return new RoyaleEnd([.. places.Select(result => new RoyaleResult(result.Player, result.Place ?? 0,
+            !isTied || result.Place != 1 ? points.ElementAtOrDefault((result.Place ?? int.MaxValue) - 1) : tie == SharedTie.None ? (points[0] + points[1]) / 2 : null))],
+            tie, tie == SharedTie.None ? -1 : other, seat.Battling);
     }
 
     protected override bool AfterPicture()

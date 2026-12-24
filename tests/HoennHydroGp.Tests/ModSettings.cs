@@ -11,6 +11,9 @@ internal sealed class ModSettings(string value, params (string Id, double Number
     private readonly Dictionary<string, JsonElement> _options = JsonDocument.Parse(Courses.Read("mod.json")).RootElement
         .GetProperty("config_schema").GetProperty("options").EnumerateArray().ToDictionary(option => option.GetProperty("id").GetString()!);
 
+    /// <summary>What to give for a setting that isn't a number, by its id.</summary>
+    public Dictionary<string, string> Texts { get; } = [];
+
     public event Action<string>? Changed
     {
         add { }
@@ -23,5 +26,5 @@ internal sealed class ModSettings(string value, params (string Id, double Number
     public double GetNumber(string id) => chosen.Where(setting => setting.Id == id).Select(setting => (double?)setting.Number).FirstOrDefault()
         ?? _options[id].GetProperty(value).GetDouble();
 
-    public string GetString(string id) => _options[id].GetProperty("default").GetString()!;
+    public string GetString(string id) => Texts.TryGetValue(id, out string? text) ? text : _options[id].GetProperty("default").GetString()!;
 }

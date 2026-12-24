@@ -99,7 +99,7 @@ public class RoyalePredictionTests
                 continue;
             }
 
-            var (read, own, _) = RoyaleFrame.Unpack(shot.For(0, LeaveQuestion.None));
+            var (read, own, _, _) = RoyaleFrame.Unpack(shot.For(0, LeaveQuestion.None));
             bool wasRacing = me.IsRacing;
             var (x, y) = me.Correct(read, own, read.Riders[0].IsOut);
             if (wasRacing && me.IsRacing && quiet > There + Back + 2)

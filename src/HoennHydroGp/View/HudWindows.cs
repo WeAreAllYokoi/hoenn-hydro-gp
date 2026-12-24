@@ -1,4 +1,4 @@
-// The windows the race and the battle royale both show: the results, and the question whether to leave. Part of the race mod, CC BY-NC-SA
+// The windows the race and the battle royale both show: the results, and the questions with YES and NO. Part of the race mod, CC BY-NC-SA
 // 3.0 (LICENSE.md).
 
 using ADMG101.ModApi.Views;

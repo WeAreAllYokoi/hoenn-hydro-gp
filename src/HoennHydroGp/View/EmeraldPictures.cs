@@ -110,7 +110,10 @@ internal sealed class EmeraldPictures
         Put(9, left - 1, top, width + 1, height);
         Put(10, left + width, top, down: height);
         on.DrawRect(new Rect2(x + left * Tile, y + top * Tile, width * Tile, height * Tile), Colors.White);
-        Text(on, x + left * Tile, y + top * Tile + 1, text);
+        foreach (var (i, line) in text.Split('\n').Index())
+        {
+            Text(on, x + left * Tile, y + top * Tile + 1 + i * Cell, line);
+        }
     }
 
     /// <summary>The arrow that waits for A, bobbing as the game's does.</summary>

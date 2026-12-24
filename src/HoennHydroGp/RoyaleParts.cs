@@ -1,6 +1,7 @@
 // The battle royale's settings and the things in a round: riders and thrown Electrode (pickups and Poké Balls are the
 // shared items, in Items.cs). The round itself is in Royale.cs.
 
+using System.Globalization;
 using ADMG101.ModApi;
 
 namespace EmeraldExpansion.Mods.WaterRace;
@@ -13,6 +14,12 @@ internal sealed record RoyaleSettings
     /// <summary>Riders in a round, most and least, for the server's sign-up (the viewer's test doesn't read them).</summary>
     public int MaxRiders { get; init; } = 50;
     public int MinRiders { get; init; } = 16;
+
+    /// <summary>The points for each place, the winner's first. Null if a server's owner wrote something else.</summary>
+    public IReadOnlyList<int>? Points { get; init; } = [10, 8, 6, 5, 4, 3, 2, 1];
+
+    /// <summary>How long two riders in 1st place have to say whether to battle for it. Null lets every tie stand.</summary>
+    public TimeSpan? TieAnswer { get; init; } = TimeSpan.FromSeconds(15);
 
     /// <summary>
     /// The circle's stages, 5 minutes in all. It never stops: through each it drifts to another part of the sea, most often over land by a
@@ -124,6 +131,8 @@ internal sealed record RoyaleSettings
         {
             MinRiders = fewest,
             MaxRiders = Math.Max(fewest, Whole("most-riders")),
+            Points = ReadPoints(chosen.GetString("royale-points")),
+            TieAnswer = chosen.GetEnum("tie-battles") == 0 ? null : TimeSpan.FromSeconds(chosen.GetNumber("tie-answer")),
             Stages =
             [
                 .. usual.Stages.Select(stage => stage with
@@ -145,6 +154,13 @@ internal sealed record RoyaleSettings
         };
 
         int Whole(string id) => (int)chosen.GetNumber(id);
+    }
+
+    // "10, 8, 6", or nothing for no points. Null for anything else
+    private static int[]? ReadPoints(string written)
+    {
+        int[] points = [.. written.Split(',', StringSplitOptions.TrimEntries).Select(each => int.TryParse(each, NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? number : -1)];
+        return written.Trim().Length == 0 ? [] : Array.TrueForAll(points, each => each is >= 0 and <= RoyaleEnd.MostPoints) ? points : null;
     }
 
     /// <summary>The shared items' numbers from these (a diver doesn't slow in the battle royale).</summary>

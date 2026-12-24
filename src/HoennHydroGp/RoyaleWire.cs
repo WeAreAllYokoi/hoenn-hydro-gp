@@ -171,8 +171,8 @@ internal sealed record RoyaleFrame(RacePhase Phase, int Clock, int Countdown, in
         return packed.ToArray();
     }
 
-    /// <summary>Reads a frame and the rider's own part after it.</summary>
-    public static (RoyaleFrame Frame, RiderOwn Own, LeaveQuestion Leaving) Unpack(ReadOnlySpan<byte> packed)
+    /// <summary>Reads a frame, the rider's own part after it, and the round's end once it is over.</summary>
+    public static (RoyaleFrame Frame, RiderOwn Own, LeaveQuestion Leaving, RoyaleEnd? End) Unpack(ReadOnlySpan<byte> packed)
     {
         using var reader = new BinaryReader(new MemoryStream(packed.ToArray()));
         var phase = (RacePhase)reader.ReadByte();
@@ -198,7 +198,8 @@ internal sealed record RoyaleFrame(RacePhase Phase, int Clock, int Countdown, in
                 int value = from.Read7BitEncodedInt();
                 return (int)((uint)value >> 1) ^ -(value & 1);
             }));
-        return (new RoyaleFrame(phase, clock, countdown, toTurn, circle, next, riders, things, sunk), own, leaving);
+        return (new RoyaleFrame(phase, clock, countdown, toTurn, circle, next, riders, things, sunk), own, leaving,
+            reader.BaseStream.Position < reader.BaseStream.Length ? RoyaleEnd.Read(reader) : null);
     }
 
     private static JumpNow? ReadJump(BinaryReader reader) => reader.ReadByte() is var ramp && ramp == NoRamp ? null
