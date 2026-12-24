@@ -73,6 +73,7 @@
     <Copy SourceFiles="@(AvramaniaFiles)" DestinationFolder="$(KitFolder)scenery\avramania\%(RecursiveDir)" />
     <Copy SourceFiles="@(WatercraftFiles)" DestinationFolder="$(KitFolder)scenery\watercraft\%(RecursiveDir)" />
     <Copy SourceFiles="$(OutputPath)$(AssemblyName).dll;mod.json;LICENSE.md;..\CourseBuilder\course-maps.json;..\CourseBuilder\rings.json;@(ViewShaders)" DestinationFolder="$(PackageFolder)" />
+    <Copy SourceFiles="wiki\Home.md" DestinationFolder="$(PackageFolder)wiki" />
     <ZipDirectory SourceDirectory="$(KitFolder)" DestinationFile="$(PackageFolder)course-kit.zip" Overwrite="true" />
     <ZipDirectory SourceDirectory="$(PackageFolder)" DestinationFile="$(PackageZip)" Overwrite="true" />
     <Message Importance="high" Text="package: $([System.IO.Path]::GetFullPath('$(PackageZip)'))" />

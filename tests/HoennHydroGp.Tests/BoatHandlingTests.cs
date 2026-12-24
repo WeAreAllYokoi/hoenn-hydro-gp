@@ -103,6 +103,22 @@ public sealed class BoatHandlingTests
     }
 
     [Fact]
+    public void OnlyTheBoostButtonUsesABoost()
+    {
+        var boat = AtFullSpeed();
+        boat.AddBoost();
+        for (int tap = 0; tap < 6; tap++)
+        {
+            Steps(boat, 0, 3);
+            Steps(boat, BoatRace.KeyA, 3);
+        }
+
+        Assert.Equal((1, 0), (boat.Boosts, boat.BoostFrames));
+        Steps(boat, BoatRace.KeyA | BoatRace.KeyBoost, 1);
+        Assert.Equal((0, true), (boat.Boosts, boat.Fired));
+    }
+
+    [Fact]
     public void TheBrakeWithTheEngineOffStopsTheBoat()
     {
         var boat = AtFullSpeed();

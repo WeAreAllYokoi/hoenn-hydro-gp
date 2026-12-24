@@ -4,8 +4,8 @@
 // channels they used. So are the Mode 7 picture, since the course is drawn in 3D, and the clock and laps, since the race keeps its
 // own (SharedRace.cs). Added: the water holds the boat sideways, steering has strengths, the turn eases with speed (a stopped boat
 // comes round faster), the top speed grows the longer the engine runs, a brake stops the boat or, with the engine on, drifts it, a
-// drift charges a boost, boosts and the turbo fire on a quick triple tap of the engine, a wall throws the boat back harder, and a
-// Poké Ball's hit slows the boat or spins it out.
+// drift charges a boost, boosts and the turbo have a button of their own, a wall throws the boat back harder, and a Poké Ball's hit
+// slows the boat or spins it out.
 
 namespace EmeraldExpansion.Mods.WaterRace;
 
@@ -159,12 +159,11 @@ internal sealed class BoatRace
     public int CameraDegrees, AngleOffset;
     public bool EngineOn;
 
-    // Boosts (not in the original). Every third ring in a row earns one (AddBoost), up to MaxBoosts. A quick triple tap of
-    // the engine, or a press of KeyBoost, uses one as a small boost, or, with all three held, uses them all as the turbo:
-    // faster, and for longer.
+    // Boosts (not in the original). Every third ring in a row earns one (AddBoost), up to MaxBoosts. A press of
+    // KeyBoost uses one as a small boost, or, with all three held, uses them all as the turbo: faster, and for longer.
     public const ushort KeyBoost = 0x1000;
     public const int MaxBoosts = 3;
-    private const int BoostLength = 45, TurboLength = 75, TapWindow = 24;
+    private const int BoostLength = 45, TurboLength = 75;
     // The extra push each frame as a multiple of the engine's, in 8.8 fixed point: twice it for a boost, four times for the
     // turbo
     private const int BoostPush = 2 << 8, TurboPush = 4 << 8;
@@ -179,7 +178,6 @@ internal sealed class BoatRace
 
     /// <summary>How fast the boat hit a wall this frame, in 8.8 fixed point, or 0.</summary>
     public int Bump { get; private set; }
-    private int _tapFrame, _taps;
     private ushort _lastKeys;
 
     /// <summary>Gives the racer a boost, if they hold fewer than <see cref="MaxBoosts"/>.</summary>
@@ -244,27 +242,13 @@ internal sealed class BoatRace
         return false;
     }
 
-    // Counts presses of the engine: three within TapWindow frames fire a boost, or the turbo with all three held. A press
-    // of KeyBoost fires one at once.
-    private void Tapped(ushort keys)
+    // Fires a boost as KeyBoost is pressed
+    private void FireOnPress(ushort keys)
     {
         Fired = false;
-        _tapFrame++;
-        bool press = (keys & KeyA) != 0 && (_lastKeys & KeyA) == 0;
-        bool boost = (keys & KeyBoost) != 0 && (_lastKeys & KeyBoost) == 0;
+        bool isPressed = (keys & KeyBoost) != 0 && (_lastKeys & KeyBoost) == 0;
         _lastKeys = keys;
-        if (boost)
-        {
-            _taps = 0;
-            Fire();
-            return;
-        }
-        if (!press) return;
-        _taps = _tapFrame <= TapWindow ? _taps + 1 : 1;
-        if (_taps == 1) _tapFrame = 0;
-        if (_taps < 3) return;
-        _taps = 0;
-        Fire();
+        if (isPressed) Fire();
     }
 
     // Uses a boost, or all three as the turbo, unless none is held or one is running
@@ -278,7 +262,7 @@ internal sealed class BoatRace
     }
 
     /// <summary>How many values <see cref="Save"/> gives.</summary>
-    public const int SavedSize = 35;
+    public const int SavedSize = 33;
 
     /// <summary>
     /// Everything the boat's next frame depends on, for <see cref="Load"/>: a boat that loads it and gets the same keys goes the same
@@ -287,7 +271,7 @@ internal sealed class BoatRace
     public int[] Save() =>
     [
         Camera.X, Camera.Y, Camera.Z, PreRotateCamera.X, PreRotateCamera.Y, PreRotateCamera.Z, Ship.X, Ship.Y, Ship.Z, Velocity.X, Velocity.Y, Velocity.Z,
-        CameraDegrees, AngleOffset, EngineOn ? 1 : 0, _turnFine, _driftFrames, _drift, Boosts, BoostFrames, Turbo ? 1 : 0, _tapFrame, _taps, _lastKeys,
+        CameraDegrees, AngleOffset, EngineOn ? 1 : 0, _turnFine, _driftFrames, _drift, Boosts, BoostFrames, Turbo ? 1 : 0, _lastKeys,
         Hits, SlowFrames, SpinFrames, SafeFrames, _sinceHit, _run, _charge, _side, _slip, _slipCap, _straight,
     ];
 
@@ -297,9 +281,9 @@ internal sealed class BoatRace
         (Camera, PreRotateCamera) = (new(saved[0], saved[1], saved[2]), new(saved[3], saved[4], saved[5]));
         (Ship, Velocity) = (new(saved[6], saved[7], saved[8]), new(saved[9], saved[10], saved[11]));
         (CameraDegrees, AngleOffset, EngineOn, _turnFine, _driftFrames, _drift) = (saved[12], saved[13], saved[14] != 0, saved[15], saved[16], saved[17]);
-        (Boosts, BoostFrames, Turbo, _tapFrame, _taps, _lastKeys) = (saved[18], saved[19], saved[20] != 0, saved[21], saved[22], (ushort)saved[23]);
-        (Hits, SlowFrames, SpinFrames, SafeFrames, _sinceHit, _run) = (saved[24], saved[25], saved[26], saved[27], saved[28], saved[29]);
-        (_charge, _side, _slip, _slipCap, _straight) = (saved[30], saved[31], saved[32], saved[33], saved[34]);
+        (Boosts, BoostFrames, Turbo, _lastKeys) = (saved[18], saved[19], saved[20] != 0, (ushort)saved[21]);
+        (Hits, SlowFrames, SpinFrames, SafeFrames, _sinceHit, _run) = (saved[22], saved[23], saved[24], saved[25], saved[26], saved[27]);
+        (_charge, _side, _slip, _slipCap, _straight) = (saved[28], saved[29], saved[30], saved[31], saved[32]);
         Fired = false;
     }
 
@@ -317,7 +301,7 @@ internal sealed class BoatRace
         AngleOffset = 0;
         EngineOn = false;
         (_turnFine, _driftFrames, _drift) = (0, 0, 0);
-        (Boosts, BoostFrames, Turbo, Fired, _taps, _tapFrame, _lastKeys) = (0, 0, false, false, 0, 0, 0);
+        (Boosts, BoostFrames, Turbo, Fired, _lastKeys) = (0, 0, false, false, 0);
         (Hits, SlowFrames, SpinFrames, SafeFrames, _sinceHit) = (0, 0, 0, 0, StackWindow);
         LoseRunUp();
     }
@@ -362,7 +346,7 @@ internal sealed class BoatRace
         CameraDegrees = (CameraDegrees % 360 + 360) % 360;
 
         if (spinning) (Fired, _lastKeys) = (false, held);
-        else Tapped(keys);
+        else FireOnPress(keys);
         UpdateShip(keys);
         UpdateCamera();
         CheckForCollisions();

@@ -1,6 +1,6 @@
 # Hoenn Hydro GP
 
-A boat race across Hoenn's sea for Pokémon Emerald Expansion's MMO servers, from Mossdeep City's south shore to the waterfall at
+A boat race across Hoenn's sea for Pokémon Emerald Expansion's MMO servers, from south of Mossdeep City to the waterfall at
 Ever Grande City. The race itself is Infinite Turbo Boat's, ported to C#, and a game server runs it. The course is built in 3D by
 the Emerald voxel mod's builder and dressed with free scenery models, and the game window draws it with every racer's own character.
 
@@ -20,6 +20,8 @@ player's own game. Start with `src/HoennHydroGp/WaterRaceMod.cs`, which is short
 - **Do long work before the game opens.** `CoursePreparation.cs` builds the course while the launcher sets up the server's mods.
 - **Draw the mini-game in 3D.** `View/RaceScene.cs` is what a player's game window draws, and `RaceWire.cs` is what the server tells
   it. `RacePrediction.cs` moves the player's own boat before the server answers.
+- **Bring a guide with your mod.** ADMG-101 shows the pages in a mod's `wiki` folder in the game's menu, so `wiki/Home.md` reaches
+  players along with the race.
 - **Read maps and tilesets out of the game.** `src/CourseBuilder/GameData.cs` gets them through the SDK.
 
 It runs on our numbered builds of Emerald Expansion, build 47 now, and not on a hack you build yourself, which
@@ -122,7 +124,7 @@ turns far sharper at no loss of speed, and holding one to a side for a while cha
 go.
 
 Every three rings in a row earn a boost, up to three, shown as yellow arrows over the place; crossing a ring's line close beside it
-starts the count again. Three quick taps of the engine, or the boost button, use one boost, or, with all three held, the turbo.
+starts the count again. The boost button uses one, or, with all three held, the turbo.
 
 Poké Balls and dives float three across in certain rings, always the same ones, and in more rings the more racers there are. One
 taken comes back in its place after four seconds, as either. A racer takes one each time through. A racer three rings or more
