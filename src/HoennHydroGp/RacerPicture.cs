@@ -28,6 +28,9 @@ internal static class RacerPicture
     // struct ObjectEventGraphicsInfo and SpriteTemplate in the game, which the SDK doesn't describe
     private const uint InfoPaletteTag = 2, InfoAnims = 0x18, InfoImages = 0x1C;
 
+    // struct SpritePalette's tag, after its colors' address
+    private const uint PaletteTag = 4;
+
     // Where the pictures go in the 64 × 64 sprite: the surfing Pokémon's or ride's 32 × 32 at (16, 28), as the overworld centers
     // the two sprites on the same point. The rider's 32 × 32 is 8 above it, and a ride 64 tall (the sailboat) starts 16 above it.
     private const int Left = 16, BlobTop = 28, RiderAbove = 8;
@@ -99,16 +102,24 @@ internal static class RacerPicture
     {
         uint graphicsId = game.Functions.Call(ctx, "GetPlayerAvatarGraphicsIdByStateId", state).AsUInt32();
         uint info = game.Functions.Call(ctx, "ADMG_GetPlayerCharacterGraphicsInfo", graphicsId).AsUInt32();
-        uint colors;
+        uint palette = 0;
         if (info != 0)
         {
-            colors = ctx.Read32(game.Functions.Call(ctx, "ADMG_GetPlayerCharacterPalette").AsUInt32());
+            palette = game.Functions.Call(ctx, "ADMG_GetPlayerCharacterPalette").AsUInt32();
         }
         else
         {
             info = game.Functions.Call(ctx, "GetObjectEventGraphicsInfo", graphicsId).AsUInt32();
-            colors = ctx.Read32(game.Functions.Call(ctx, "FindObjectEventPaletteByTag", ctx.Read16(info + InfoPaletteTag)).AsUInt32());
         }
+
+        // A created character dives in Emerald's own colors, not in their own
+        uint tag = ctx.Read16(info + InfoPaletteTag);
+        if (palette == 0 || ctx.Read16(palette + PaletteTag) != tag)
+        {
+            palette = game.Functions.Call(ctx, "FindObjectEventPaletteByTag", tag).AsUInt32();
+        }
+
+        uint colors = ctx.Read32(palette);
 
         var (data, height) = Frame(ctx, ctx.Read32(info + InfoAnims), ctx.Read32(info + InfoImages), facing);
         Paint(ctx, pixels, data, height, colors, BlobTop - RiderAbove);
