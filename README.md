@@ -26,8 +26,10 @@ player's own game. Start with `src/HoennHydroGp/WaterRaceMod.cs`, which is short
   course, boats, items, loading and sign-up.
 - **Read maps and tilesets out of the game.** `src/CourseBuilder/GameData.cs` gets them through the SDK.
 
-It runs on our numbered builds of Emerald Expansion, build 48 now, and not on a hack you build yourself, which
-[needs its own SDK](https://github.com/WeAreAllYokoi/pokeemerald-expansion#an-sdk-for-your-own-hack).
+It's made for our numbered builds of Emerald Expansion, from build 48 on. It also loads on a hack built from Emerald
+Expansion if the hack's ROM [describes its own
+build](https://github.com/ADMG-101/romhacking-guide/blob/main/src/hacks/get-your-hack-ready.md#3-describe-the-build)
+and the hack still has what the mod uses.
 
 The mod is [CC BY-NC-SA 3.0](LICENSE.md), as the game it's ported from is: credit its authors, don't use it commercially, and
 share what you build from it under the same licence. The folders in `third_party/` keep their own.
